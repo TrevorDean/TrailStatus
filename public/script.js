@@ -699,6 +699,9 @@ function parkingLots(trail) {
 // parking buttons keep routing to the lot. It exists for two entries sharing a
 // lot: Katie Jackson's DORBA trail and its skill park both park on Haverwood
 // Ln, so the skill park's dot sits on the north (Yellow Loop) half instead.
+// Erwin Park and its skills area share the south lot the same way: the skills
+// area's dot is at its own Trailforks position and the main trails' dot at the
+// Erwin Park trail start, ~430 m apart.
 function markerLatLng(trail) {
   if (typeof trail.markerLat === "number" && typeof trail.markerLng === "number") {
     return [trail.markerLat, trail.markerLng];
