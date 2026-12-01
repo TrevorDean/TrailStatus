@@ -45,9 +45,9 @@ async function kvPut(key, value) {
 // since fetchWithRetry retries from the same IP) would otherwise flip a whole
 // batch to "Unavailable" until the next good run ~5 min later. We carry the
 // previous REAL status forward across the gap instead — but only for STALE_MS:
-// after six hours of continuous failure the trail is genuinely unobserved, and
-// the UI should say "Unavailable" rather than present a day-old status as current.
-const STALE_MS = 6 * 60 * 60 * 1000;
+// after an hour of continuous failure the trail is genuinely unobserved, and the
+// UI should say "Unavailable" rather than present an old status as current.
+const STALE_MS = 1 * 60 * 60 * 1000;
 
 // Mirrors isRealStatus() in history.js: "Unknown"/"Unavailable"/"" are the
 // absence of an observation, not a status. Restated here because this is a Node
@@ -70,7 +70,7 @@ async function refreshBatch(sources, cacheKey) {
 
     if (!isRealStatus(result.status) && isRealStatus(prev?.status)) {
       // statusAsOf is when we last actually observed a real status; measure
-      // staleness from there, not from the last carry, so the 6h cap counts from
+      // staleness from there, not from the last carry, so the 1h cap counts from
       // the last SUCCESS even across a run of failures. Fall back to the batch
       // updatedAt for rows written before statusAsOf existed.
       const asOf = prev.statusAsOf || old?.updatedAt;
