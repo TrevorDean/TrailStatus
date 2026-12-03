@@ -135,12 +135,12 @@ export const TRAIL_STATS = {
     "ftPerMile": 66
   },
   "big-cedar": {
-    "trailCount": 22,
-    "ratedCount": 22,
+    "trailCount": 23,
+    "ratedCount": 23,
     "avgDifficulty": 1.9,
-    "totalMiles": 22.9,
-    "totalClimbFt": 2699,
-    "ftPerMile": 118
+    "totalMiles": 23.8,
+    "totalClimbFt": 2772,
+    "ftPerMile": 116
   },
   "binkley-park": {
     "trailCount": 6,
