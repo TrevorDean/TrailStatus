@@ -542,7 +542,7 @@ module relative to `verify/` — so they must be run from the root):
 | `verify-default-view.mjs` | `DEFAULT_VIEW` matches `index.html`'s initial markup |
 | `verify-links.mjs` | link hrefs and labels |
 | `verify-override.mjs` | a `difficulty` override wins over the computed band, in column, tooltip and filter |
-| `verify-dom.mjs` | general DOM shape, incl. that a trailhead with no stats offers no tip |
+| `verify-dom.mjs` | general DOM shape, incl. that a trailhead with no stats offers no tip. **Exits non-zero** if no list rows render or a spot-checked row or tip is missing |
 | `verify-history.mjs` | **No jsdom, no D1** — `diffStatuses()` as a pure function: first sighting, unchanged runs writing nothing, and that an `Unavailable` outage collapses to a single transition spanning it. **Exits non-zero on failure** |
 | `verify-weather-history.mjs` | **No jsdom, no D1, no network** — the weather archive's pure functions: request building (including that the unit coupling is still `inch`/`fahrenheit`), row shaping and fan-out to co-located trailheads, that a null stays NULL rather than becoming 0, forecast-vintage JSON, the catch-up arithmetic, and `parseReportedAt()`'s precision contract. **Exits non-zero on failure** |
 | `verify-rain-history.mjs` | **No jsdom, no D1, no network** — the rain archive: mm→in, NoData/absent points stay NULL, sample-point precedence, fan-out, the one-raster and top-of-hour checks, which hours `hoursToFill()` hands to NBM (and that it never backfills or reaches past 46 h), `recordRainHour()`'s skip / MRMS / NBM-fill / MRMS-down / NBM-down paths against a fake D1, and that `observedRain()` prefers the archive (including a zero) over HRRR. **Exits non-zero on failure** |
@@ -558,14 +558,16 @@ Chromium can't be installed here without sudo. `verify-grid.mjs` exists precisel
 because the grid footgun is invisible to the others.
 
 **They print; most do not fail.** Only `verify-filter-persist`,
-`verify-stats-toggle`, `verify-weather`, `verify-history`, `verify-forecast-cache`, `verify-weather-history`, `verify-rain-history`, `verify-drying-model` and `verify-predictions-ui` exit non-zero. The rest print `FAIL` or `MISMATCH REMAINS`
+`verify-stats-toggle`, `verify-weather`, `verify-history`, `verify-forecast-cache`, `verify-weather-history`, `verify-rain-history`, `verify-drying-model`, `verify-predictions-ui` and `verify-dom` exit non-zero. The rest print `FAIL` or `MISMATCH REMAINS`
 and still exit 0, so `npm run verify` cannot yet gate a commit — someone has to
 read the output. Worth fixing if these ever go into CI.
 
-That gap has already bitten once: `verify-override.mjs` broke when `8bde115` made
+That gap has already bitten twice: `verify-override.mjs` broke when `8bde115` made
 the map the default view (no `.trail-row` exists until the list is selected) and
 nobody noticed, because it printed a crash into a log nobody was reading. It now
-clicks the list toggle first, as `verify-column.mjs` already did.
+clicks the list toggle first, as `verify-column.mjs` already did. `verify-dom.mjs`
+had the same blind spot — its row checks printed `ROW NOT FOUND` for months —
+until 2026-12-03, when it got the same click and a non-zero exit on missing rows.
 
 They generate a rewritten copy of `script.js` at runtime (`verify/script-*.mjs`,
 `verify/trails-override.js`); both are gitignored.

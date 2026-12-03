@@ -41,11 +41,17 @@ writeFileSync("verify/script-under-test.mjs", script);
 await import("./script-under-test.mjs");
 await new Promise((r) => setTimeout(r, 400));
 
+// The map is the default view, so no .trail-row exists until the list is
+// selected. Without this click every row check below silently finds nothing.
 const d = window.document;
+d.querySelector('[data-view="list"]').dispatchEvent(new window.Event("click", { bubbles: true }));
+await new Promise((r) => setTimeout(r, 100));
+
 const rows = d.querySelectorAll(".trail-row");
 const tips = d.querySelectorAll(".trail-stats-tip");
 console.log("trail rows rendered:", rows.length);
 console.log("stats tooltips in DOM:", tips.length);
+if (rows.length === 0) { console.log("FAIL: no list rows rendered"); process.exitCode = 1; }
 
 const { TRAILS } = await import("../public/trails.js");
 const { TRAIL_STATS } = await import("../public/trail-stats.js");
@@ -55,10 +61,11 @@ console.log("trails with stats data:", expected, "| trails without:", TRAILS.len
 // Spot-check one known trailhead end to end.
 for (const name of ["Quanah Hill", "Big Cedar Wilderness Trails", "Cameron Park"]) {
   const row = [...rows].find((r) => r.querySelector(".trail-name")?.textContent.trim() === name);
-  if (!row) { console.log(`\n${name}: ROW NOT FOUND`); continue; }
+  if (!row) { console.log(`\n${name}: ROW NOT FOUND`); process.exitCode = 1; continue; }
   const tip = row.querySelector(".trail-stats-tip");
   console.log(`\n${name}:`);
   console.log("  tip:", tip ? tip.textContent.replace(/\s+/g, " ").trim() : "MISSING");
+  if (!tip) process.exitCode = 1;
 }
 
 // --- map view: marker tooltips + detail popups ---
