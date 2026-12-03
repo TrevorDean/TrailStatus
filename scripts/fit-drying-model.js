@@ -165,8 +165,9 @@ function learnWindow(eps) {
   return { from: pct(hours, 0.05), to: Math.min(24, pct(hours, 0.95) + 1) };
 }
 
-// How full was the bucket when stewards closed? Read just after the closure, by
-// the same CLOSE_LEAD_H the classifier uses, because closures lead the rain.
+// How full was the bucket when stewards closed? Read CLOSE_LEAD_H (3 h) after
+// the closure, because closures lead the rain. (The classifier's own rain
+// window is longer — RAIN_AFTER_CLOSE_H — and deliberately separate.)
 function closeLevels(eps, rowsFor, params) {
   return eps.map((e) => {
     const series = simulate(rowsFor(e), meta[e.trail_key], params);

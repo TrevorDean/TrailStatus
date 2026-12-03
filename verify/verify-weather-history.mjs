@@ -229,6 +229,14 @@ console.log("\n=== closure classification (the gate on any prediction) ===");
   check("a Monday-noon estimate moves to 1am Tuesday",
     pastSchedule(bigCedar, ts("2026-09-14T17:00:00Z")), ts("2026-09-15T06:00:00Z"));
   check("a Thursday estimate is left alone", pastSchedule(bigCedar, thu), thu);
+  // Stewards close ahead of the rain. Big Cedar, 2026-12-03: closed 8:20am with
+  // 0.047 in on the radar, then 0.067 in more at 2-3pm.
+  const ahead = (afterH, inches) => hours(dry, { rain: 0, sm: 0.06 })
+    .concat([{ hour_ts: dry + afterH * 3600, precip_in: inches, soil_moist_0_1: 0.06 }]);
+  check("rain 7 h AFTER closing still explains it => weather",
+    classifyClosure(plain, dry, ahead(7, 0.114), dry + 8 * 3600).category, "weather");
+  check("rain 30 h after closing is a different storm => unexplained",
+    classifyClosure(plain, dry, ahead(30, 0.5), dry + 31 * 3600).category, "unexplained");
   check("soil rose but rainfall disagrees => still weather, flagged disputed",
     (({ category, disputed }) => [category, disputed])(classifyClosure(plain, dry, hours(dry, { rain: 0, sm: 0.30 }), dry)),
     ["weather", true]);

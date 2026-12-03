@@ -31,11 +31,24 @@ export const WET_LOOKBACK_H = 72;
 // Stewards close as the rain starts, or ahead of the forecast, so the rain that
 // explains a closure can land AFTER it. Big Cedar closed at 3:26pm on
 // 2026-09-30, in the middle of the 0.16 in hour that closed it; a window ending
-// at closedTs saw 0.008 in and called it "unexplained". The window therefore
-// runs a few hours past the closure. Like LEAD_GRACE_H, it is small on purpose:
-// three hours catches a storm already arriving, not one forecast for tomorrow.
-// The live path covers the forward-looking case with the forecast instead.
+// at closedTs saw 0.008 in and called it "unexplained".
+//
+// CLOSE_LEAD_H is how far past the closure the FIT reads the bucket level
+// (scripts/fit-drying-model.js closeLevels()) — "how wet was it when they shut
+// the gate". It stays small: a storm already arriving, not tomorrow's.
 export const CLOSE_LEAD_H = 3;
+
+// RAIN_AFTER_CLOSE_H is how far past the closure the CLASSIFIER counts rain
+// when deciding whether weather explains it. Three hours was too short: Big
+// Cedar closed at 8:20am on 2026-12-03 on a forecast, with 0.047 in on the
+// radar by then and 0.067 in more at 2-3pm — 0.114 in all told, but a window
+// ending at 11:20am saw only the first part and called it "unexplained". 24 h
+// matches WET_BY in drying-model.js, so the classifier and wasWetted() now
+// agree on which rain belongs to a closure. Rain is still only what has been
+// OBSERVED (the live path passes observed rows, never the forecast), so a
+// closure ahead of the rain reads "unexplained" until the rain actually falls,
+// then becomes a weather closure on the next hourly run.
+export const RAIN_AFTER_CLOSE_H = 24;
 
 // Past this, a closure is not a drying event whatever the weather did. Nothing
 // in North Texas takes three weeks to dry; a trail still shut after that is
@@ -221,7 +234,7 @@ export function startsScheduledClosure(trail, ts) {
 export function classifyClosure(trail, closedTs, weatherRows = [], now = Date.now() / 1000) {
   const known = knownNonWeather(trail, closedTs);
   const rainFrom = closedTs - WET_LOOKBACK_H * HOUR;
-  const rainTo = closedTs + CLOSE_LEAD_H * HOUR;
+  const rainTo = closedTs + RAIN_AFTER_CLOSE_H * HOUR;
   const rain = rainfall(weatherRows, rainFrom, rainTo);
   const rise = soilRise(weatherRows, closedTs);
   const wet = rain >= NO_RAIN_IN || (rise !== null && rise >= NO_SOIL_RISE);
