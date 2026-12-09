@@ -26,7 +26,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { TRAILS } from "../public/trails.js";
 import { loadArchive, deriveEpisodes } from "./build-episodes.js";
 import { simulate, predictReopen, wasWetted, levelAt, localHour, drainTime, snapToWindow } from "../drying-model.js";
-import { CLOSE_LEAD_H, RAIN_AFTER_CLOSE_H, observedRain, classifyClosure, inScheduledClosure, eventTime } from "../closure-classify.js";
+import { CLOSE_LEAD_H, RAIN_AFTER_CLOSE_H, classifyClosure, inScheduledClosure, eventTime } from "../closure-classify.js";
+import { stormStarts, stormOf } from "./storms.js";
 import { isClosedStatus } from "../public/status-buckets.js";
 
 const HOUR = 3600;
@@ -203,41 +204,8 @@ const LINE_GRID = [0.1, 0.15, 0.206, 0.25, 0.3, 0.4, 0.5, 0.75, 1];
 const MIN_CLOSURES_FOR_LINE = 3;  // a trail needs this many rain closures for a line of its own
 const MATCH_H = 24;               // a warning "came true" if the trail closed within this of it
 const NEVER_MIN_STORMS = 3;       // storms over the line with zero closures → "never closes"
-const STORM_GAP_H = 48;           // dry hours that separate one storm from the next
-const STORM_RAIN_IN = 0.02;       // regional-mean rain in an hour that counts as "raining"
-
-// Storm start times, from the regional mean of observed rain: a storm begins at
-// a raining hour preceded by STORM_GAP_H without one. Everything — episodes,
-// warnings, closures — is assigned to the storm in progress, so hiding a storm
-// hides its whole aftermath too.
-function stormStarts(byTrailWeather) {
-  const sum = new Map(), n = new Map();
-  for (const rows of Object.values(byTrailWeather)) {
-    for (const r of rows) {
-      const x = observedRain(r);
-      if (x == null) continue;
-      sum.set(r.hour_ts, (sum.get(r.hour_ts) || 0) + x);
-      n.set(r.hour_ts, (n.get(r.hour_ts) || 0) + 1);
-    }
-  }
-  const starts = [];
-  let lastWet = -Infinity;
-  for (const h of [...sum.keys()].sort((a, b) => a - b)) {
-    if (sum.get(h) / n.get(h) < STORM_RAIN_IN) continue;
-    if (h - lastWet > STORM_GAP_H * HOUR) starts.push(h);
-    lastWet = h;
-  }
-  return starts;
-}
-
-// Which storm a moment belongs to. Shifted by RAIN_AFTER_CLOSE_H because
-// stewards close ahead of the rain: a closure the evening before a storm is
-// that storm's closure.
-function stormOf(starts, ts) {
-  let f = -1;
-  for (let i = 0; i < starts.length && starts[i] <= ts + RAIN_AFTER_CLOSE_H * HOUR; i++) f = i;
-  return f;
-}
+// What a storm is — stormStarts() / stormOf() — lives in ./storms.js, shared
+// with scripts/grade-predictions.js.
 
 const shrinkTo = (own, shared, n, S) => shared + (n / (n + S)) * (own - shared);
 const mIndex = (m) => Math.max(0, Math.min(40, Math.round(20 + 20 * Math.log10(m))));

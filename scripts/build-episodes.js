@@ -37,7 +37,7 @@ export { isClosedStatus, scheduledOverlap, REOPEN_GRACE, mergeRain };
 const DB = "ntx-history";
 const HOUR = 3600;
 
-function query(sql, remote) {
+export function query(sql, remote) {
   const args = ["wrangler", "d1", "execute", DB, "--json", `--command=${sql}`];
   if (remote) args.push("--remote");
   const out = execFileSync("npx", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
