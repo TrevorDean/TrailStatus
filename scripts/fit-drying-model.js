@@ -25,8 +25,9 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { TRAILS } from "../public/trails.js";
 import { loadArchive, deriveEpisodes } from "./build-episodes.js";
-import { simulate, predictReopen, wasWetted, levelAt, localHour } from "../drying-model.js";
-import { CLOSE_LEAD_H } from "../closure-classify.js";
+import { simulate, predictReopen, wasWetted, levelAt, localHour, drainTime, snapToWindow } from "../drying-model.js";
+import { CLOSE_LEAD_H, RAIN_AFTER_CLOSE_H, observedRain, classifyClosure, inScheduledClosure, eventTime } from "../closure-classify.js";
+import { isClosedStatus } from "../public/status-buckets.js";
 
 const HOUR = 3600;
 const SPIN_UP = 14 * 24 * HOUR;   // bucket starts empty this long before a closure
@@ -51,7 +52,7 @@ function windowRows(rows, from, to) {
 function episodeError(ep, rows, params, trail = meta[ep.trail_key]) {
   if (!isWetted(ep, rows, params, trail)) return null;
   const series = simulate(rows, trail, params);
-  const predicted = predictReopen(series, ep.closed_ts, params);
+  const predicted = predictReopen(series, ep.closed_ts, params, trail);
   if (predicted === null) return MISS_H;
   return (predicted - ep.opened_ts) / HOUR;
 }
@@ -176,6 +177,241 @@ function closeLevels(eps, rowsFor, params) {
   });
 }
 
+// ======================================================================
+// Per-trail model, and the practice test that decides whether it ships
+// (2026-12-09, the owner's call: four soil groups are too coarse — shade,
+// slope, drainage and each steward's habits make every trail its own).
+//
+// Each trail gets three numbers: a drying-speed multiplier, a steward delay
+// (hours from "drained" to "reopened"), and its own close line. With 1–8
+// closures a trail, all from the same handful of storms, a trail's own record
+// is noisy, so each number starts at the shared value and is pulled toward the
+// trail's own best fit by n / (n + S) — n its closures, S a strength chosen by
+// the practice test, not by hand.
+//
+// The practice test is leave-one-STORM-out: hide a storm, fit everything on the
+// others, predict the hidden one. Storms, not trails or episodes, are the
+// independent unit here (every trail sees the same storm), and this is exactly
+// the position the live site is in when a new storm arrives. The per-trail model
+// ships only where it beats the shared one on that test.
+// ======================================================================
+
+const M_GRID = Array.from({ length: 41 }, (_, i) => Math.pow(10, (i - 20) / 20)); // 0.1 … 10, index 20 = 1
+const D_GRID = [0, 6, 12, 18, 24, 36, 48, 72];        // steward delay, hours
+const S_GRID = [0.5, 1, 2, 4, 8];                     // pull strength, pseudo-closures
+const LINE_GRID = [0.1, 0.15, 0.206, 0.25, 0.3, 0.4, 0.5, 0.75, 1];
+const MIN_CLOSURES_FOR_LINE = 3;  // a trail needs this many rain closures for a line of its own
+const MATCH_H = 24;               // a warning "came true" if the trail closed within this of it
+const NEVER_MIN_STORMS = 3;       // storms over the line with zero closures → "never closes"
+const STORM_GAP_H = 48;           // dry hours that separate one storm from the next
+const STORM_RAIN_IN = 0.02;       // regional-mean rain in an hour that counts as "raining"
+
+// Storm start times, from the regional mean of observed rain: a storm begins at
+// a raining hour preceded by STORM_GAP_H without one. Everything — episodes,
+// warnings, closures — is assigned to the storm in progress, so hiding a storm
+// hides its whole aftermath too.
+function stormStarts(byTrailWeather) {
+  const sum = new Map(), n = new Map();
+  for (const rows of Object.values(byTrailWeather)) {
+    for (const r of rows) {
+      const x = observedRain(r);
+      if (x == null) continue;
+      sum.set(r.hour_ts, (sum.get(r.hour_ts) || 0) + x);
+      n.set(r.hour_ts, (n.get(r.hour_ts) || 0) + 1);
+    }
+  }
+  const starts = [];
+  let lastWet = -Infinity;
+  for (const h of [...sum.keys()].sort((a, b) => a - b)) {
+    if (sum.get(h) / n.get(h) < STORM_RAIN_IN) continue;
+    if (h - lastWet > STORM_GAP_H * HOUR) starts.push(h);
+    lastWet = h;
+  }
+  return starts;
+}
+
+// Which storm a moment belongs to. Shifted by RAIN_AFTER_CLOSE_H because
+// stewards close ahead of the rain: a closure the evening before a storm is
+// that storm's closure.
+function stormOf(starts, ts) {
+  let f = -1;
+  for (let i = 0; i < starts.length && starts[i] <= ts + RAIN_AFTER_CLOSE_H * HOUR; i++) f = i;
+  return f;
+}
+
+const shrinkTo = (own, shared, n, S) => shared + (n / (n + S)) * (own - shared);
+const mIndex = (m) => Math.max(0, Math.min(40, Math.round(20 + 20 * Math.log10(m))));
+
+// For every episode, when its bucket drains under each multiplier in M_GRID, at
+// the given group rates. The delay never changes the bucket, so one simulation
+// per multiplier serves every delay. null entry = declined (rain does not
+// explain the closure); a null drain = never drained (charged MISS_H).
+function drainTable(eps, rowsFor, params) {
+  return eps.map((e) => {
+    const trail = meta[e.trail_key];
+    const rows = rowsFor(e);
+    if (!isWetted(e, rows, params, trail)) return null;
+    return M_GRID.map((m) => drainTime(simulate(rows, trail, { ...params, trailMult: { [e.trail_key]: m } }), e.closed_ts, params));
+  });
+}
+
+const reopenError = (e, drain, delayH, window) =>
+  drain === null ? MISS_H : (snapToWindow(drain + delayH * HOUR, window) - e.opened_ts) / HOUR;
+
+// Per-trail multiplier and delay from the training episodes `idx`, pulled toward
+// 1 and the shared delay by strength S. withDelay=false holds every delay at 0
+// (the model as it was before 2026-12-09).
+function fitTrailDrying(eps, drains, idx, window, S, withDelay) {
+  const errAt = (list, mi, d) => mae(list.map((i) => reopenError(eps[i], drains[i][mi], d, window)));
+  const scoredIdx = idx.filter((i) => drains[i] !== null);
+  let delay = 0;
+  if (withDelay) {
+    let best = Infinity;
+    for (const d of D_GRID) { const err = errAt(scoredIdx, 20, d); if (err < best) { best = err; delay = d; } }
+  }
+  const byTrail = {};
+  for (const i of scoredIdx) (byTrail[eps[i].trail_key] ||= []).push(i);
+  const mult = {}, trailDelay = {};
+  for (const [key, mine] of Object.entries(byTrail)) {
+    let best = { mi: 20, d: delay, err: Infinity };
+    for (let mi = 0; mi < M_GRID.length; mi++) {
+      for (const d of withDelay ? D_GRID : [0]) {
+        const err = errAt(mine, mi, d);
+        if (err < best.err) best = { mi, d, err };
+      }
+    }
+    const n = mine.length;
+    mult[key] = M_GRID[mIndex(Math.exp(shrinkTo(Math.log(M_GRID[best.mi]), 0, n, S)))];
+    if (withDelay) trailDelay[key] = +shrinkTo(best.d, delay, n, S).toFixed(1);
+  }
+  return { delay, mult, trailDelay };
+}
+
+function predictWith(model, e, drains, i, window) {
+  if (drains[i] === null) return null;
+  const mi = mIndex(model.mult[e.trail_key] ?? 1);
+  const d = model.trailDelay?.[e.trail_key] ?? model.delay ?? 0;
+  return reopenError(e, drains[i][mi], d, window);
+}
+
+// The drying half of the practice test. Returns every candidate's hidden-storm
+// errors, so the caller can compare them and pick.
+function practiceDrying(eps, rowsFor, base, starts) {
+  const foldOf = eps.map((e) => stormOf(starts, e.closed_ts));
+  const folds = [...new Set(foldOf)];
+  const candidates = [{ name: "soil type only", S: Infinity, withDelay: false }]
+    .concat(S_GRID.flatMap((S) => [false, true].map((withDelay) =>
+      ({ name: `per trail, pull ${S}${withDelay ? ", + delay" : ""}${S === SHRINK && !withDelay ? " (live today)" : ""}`, S, withDelay }))));
+  for (const c of candidates) c.errs = [];
+  for (const f of folds) {
+    const train = eps.map((_, i) => i).filter((i) => foldOf[i] !== f);
+    const test = eps.map((_, i) => i).filter((i) => foldOf[i] === f);
+    const { kAll, k } = fitRates(train.map((i) => eps[i]), rowsFor, base);
+    const params = { ...base, kAll, k, trailMult: {} };
+    const drains = drainTable(eps, rowsFor, params);
+    for (const c of candidates) {
+      const model = c.S === Infinity ? { mult: {}, delay: 0 } : fitTrailDrying(eps, drains, train, base.reopenWindow, c.S, c.withDelay);
+      for (const i of test) {
+        const err = predictWith(model, eps[i], drains, i, base.reopenWindow);
+        if (err !== null) c.errs.push(err);
+      }
+    }
+  }
+  return { candidates, folds: folds.length };
+}
+
+// Each trail's status over time, for "was it open when the warning would have
+// fired?" and "did it close?".
+function statusTimeline(events) {
+  const byTrail = {};
+  for (const e of events) (byTrail[e.trail_key] ||= []).push({ t: eventTime(e), closed: isClosedStatus(e.status), first: e.prev_status === null });
+  for (const list of Object.values(byTrail)) list.sort((a, b) => a.t - b.t);
+  return byTrail;
+}
+
+function rideableAt(list, t) {
+  let state = null;
+  for (const x of list) { if (x.t > t) break; state = !x.closed; }
+  return state === true;
+}
+
+// Warnings and closures for one trail at one close line, each tagged with its
+// storm. A warning is an upward crossing while the trail is open (outside any
+// standing schedule), at most one per MATCH_H; a rain closure is an open→closed
+// change the classifier calls "weather".
+function warningRecord(trail, series, list, rows, line, starts) {
+  const since = list[0]?.t ?? Infinity;
+  const closures = list.filter((x, i) => i > 0 && x.closed && !list[i - 1].closed && !x.first)
+    .filter((x) => classifyClosure(trail, x.t, rows, x.t + (RAIN_AFTER_CLOSE_H + 1) * HOUR).category === "weather")
+    .map((x) => x.t);
+  const warnings = [];
+  for (let i = 1; i < series.length; i++) {
+    const p = series[i];
+    if (p.hour_ts < since || !(series[i - 1].w < line && p.w >= line)) continue;
+    if (warnings.length && p.hour_ts - warnings[warnings.length - 1] < MATCH_H * HOUR) continue;
+    if (!rideableAt(list, p.hour_ts) || inScheduledClosure(trail, p.hour_ts)) continue;
+    warnings.push(p.hour_ts);
+  }
+  const near = (a, list2) => list2.some((b) => Math.abs(a - b) <= MATCH_H * HOUR);
+  return {
+    closures: closures.map((t) => ({ t, storm: stormOf(starts, t), caught: near(t, warnings) })),
+    warnings: warnings.map((t) => ({ t, storm: stormOf(starts, t), hit: near(t, closures) }))
+  };
+}
+
+// Trails whose bucket went over the line in NEVER_MIN_STORMS or more storms
+// WHILE OPEN, and were never once closed on Trailforks — for any reason. The
+// "while open" matters: a trail shut since before the archive began has no
+// open→closed change either, and is the opposite of never closing.
+function findNeverCloses(seriesOf, timelines, close, starts) {
+  const out = [];
+  for (const t of TRAILS) {
+    if (t.allWeather) continue;
+    const list = timelines[t.key] || [];
+    if (!list.length || list.some((x, i) => i > 0 && x.closed && !list[i - 1].closed)) continue;
+    const s = seriesOf(t);
+    const storms = new Set();
+    for (let i = 1; i < s.length; i++) {
+      if (s[i].hour_ts >= list[0].t && s[i - 1].w < close && s[i].w >= close && rideableAt(list, s[i].hour_ts)) {
+        storms.add(stormOf(starts, s[i].hour_ts));
+      }
+    }
+    if (storms.size >= NEVER_MIN_STORMS) out.push({ key: t.key, storms: storms.size });
+  }
+  return out;
+}
+
+// The closing half of the practice test: per-trail lines picked on the other
+// storms, scored on the hidden one, against the shared line everywhere.
+function practiceClosing(trails, records, close, starts) {
+  const score = (r) => r.warnings.filter((w) => w.hit).length - r.warnings.filter((w) => !w.hit).length;
+  const pick = (key, keep) => {
+    const own = records[key][close].closures.filter((c) => keep(c.storm)).length;
+    if (own < MIN_CLOSURES_FOR_LINE) return close;
+    let best = close, bestScore = -Infinity;
+    for (const line of LINE_GRID) {
+      const r = records[key][line];
+      const s = score({ warnings: r.warnings.filter((w) => keep(w.storm)) });
+      if (s > bestScore || (s === bestScore && Math.abs(line - close) < Math.abs(best - close))) { best = line; bestScore = s; }
+    }
+    return best;
+  };
+  const tally = () => ({ caught: 0, missed: 0, falseAlarms: 0 });
+  const shared = tally(), custom = tally();
+  const add = (t, r, storm) => {
+    for (const c of r.closures) if (c.storm === storm) c.caught ? t.caught++ : t.missed++;
+    for (const w of r.warnings) if (w.storm === storm && !w.hit) t.falseAlarms++;
+  };
+  for (let storm = -1; storm < starts.length; storm++) {
+    for (const t of trails) {
+      add(shared, records[t.key][close], storm);
+      add(custom, records[t.key][pick(t.key, (s) => s !== storm)], storm);
+    }
+  }
+  const lines = Object.fromEntries(trails.map((t) => [t.key, pick(t.key, () => true)]).filter(([, l]) => l !== close));
+  return { shared, custom, lines };
+}
+
 (async () => {
   const fromIdx = process.argv.indexOf("--from");
   const archive = fromIdx > 0
@@ -251,8 +487,58 @@ function closeLevels(eps, rowsFor, params) {
   if (!(close > 0)) throw new Error(`--close needs a positive number of inches, got ${process.argv[closeIdx + 1]}`);
   if (close !== closeFitted) console.log(`close threshold OVERRIDDEN by --close: using ${close} in (fitted ${closeFitted})`);
 
-  const band = Math.round(summary(winner.loto).p80_abs);
-  console.log(`display band: ±${band} h (80th percentile of leave-one-trail-out error)`);
+  // ---- Per-trail drying: the practice test, then the final fit ----
+  const starts = stormStarts(archive.byTrailWeather);
+  console.log(`\nPRACTICE TEST — hide one storm, fit on the rest, predict it (${starts.length} storms in the archive)`);
+  const dry = practiceDrying(eps, rowsFor, { ...winner.params, trailMult: {} }, starts);
+  const scoreOf = (c) => summary(c.errs.map((err) => ({ err })));
+  console.log(`\nReopening error on the hidden storm, hours (${dry.folds} storms with closures; positive = too late):`);
+  console.table(dry.candidates.map((c) => ({ model: c.name, n: scoreOf(c).n, mae: scoreOf(c).mae, median: scoreOf(c).median_abs, p80: scoreOf(c).p80_abs, bias: scoreOf(c).bias })));
+  const live = dry.candidates.find((c) => c.S === SHRINK && !c.withDelay);
+  const best = dry.candidates.reduce((a, b) => (scoreOf(b).mae < scoreOf(a).mae ? b : a));
+  const adoptDrying = best !== live && scoreOf(best).mae < scoreOf(live).mae;
+  let finalParams = { ...winner.params };
+  let band = Math.round(summary(winner.loto).p80_abs);
+  if (adoptDrying) {
+    const all = eps.map((_, i) => i);
+    const model = best.S === Infinity ? { mult: {}, delay: 0, trailDelay: {} }
+      : fitTrailDrying(eps, drainTable(eps, rowsFor, { ...winner.params, trailMult: {} }), all, reopenWindow, best.S, best.withDelay);
+    finalParams = { ...winner.params, trailMult: model.mult, delay: model.delay, trailDelay: model.trailDelay };
+    band = Math.round(scoreOf(best).p80_abs);
+    console.log(`→ SHIPS: "${best.name}" (${scoreOf(best).mae} h vs ${scoreOf(live).mae} h live today). Shared delay ${model.delay} h.`);
+  } else {
+    console.log(`→ Kept as today: "${live.name}" was not beaten (${scoreOf(live).mae} h).`);
+  }
+  console.log(`display band: ±${band} h (80th percentile of the chosen model's error)`);
+
+  // ---- Never-closes trails, then per-trail close lines ----
+  finalParams.close = close;
+  const timelines = statusTimeline(archive.events);
+  const seriesCache = new Map();
+  const seriesOf = (t) => {
+    if (!seriesCache.has(t.key)) seriesCache.set(t.key, simulate(archive.byTrailWeather[t.key] || [], t, finalParams));
+    return seriesCache.get(t.key);
+  };
+  const never = findNeverCloses(seriesOf, timelines, close, starts);
+  console.log(`\nNEVER CLOSES (over the line in ≥${NEVER_MIN_STORMS} storms, never closed on Trailforks): ` +
+    (never.map((n) => `${n.key} (${n.storms} storms)`).join(", ") || "none"));
+  const neverKeys = new Set(never.map((n) => n.key));
+  const lineTrails = TRAILS.filter((t) => !t.allWeather && !neverKeys.has(t.key) && timelines[t.key]?.length);
+  const records = {};
+  for (const t of lineTrails) {
+    records[t.key] = {};
+    for (const line of new Set([...LINE_GRID, close])) {
+      records[t.key][line] = warningRecord(t, seriesOf(t), timelines[t.key], archive.byTrailWeather[t.key] || [], line, starts);
+    }
+  }
+  const closing = practiceClosing(lineTrails, records, close, starts);
+  console.log("\nClose warnings on the hidden storm (never-closes and all-weather trails left out of both):");
+  console.table({ [`shared line ${close} in`]: closing.shared, "each trail's own line": closing.custom });
+  const s = closing.shared, c = closing.custom;
+  const adoptClose = c.caught >= s.caught && c.falseAlarms <= s.falseAlarms && (c.caught > s.caught || c.falseAlarms < s.falseAlarms);
+  console.log(adoptClose
+    ? `→ SHIPS: per-trail lines for ${Object.keys(closing.lines).length} trail(s): ${Object.entries(closing.lines).map(([k, l]) => `${k}=${l}`).join("  ")}`
+    : "→ Kept as today: per-trail lines did not catch at least as many closures for no more false alarms.");
 
   if (!process.argv.includes("--write")) {
     console.log("\nNothing written. Re-run with --write to emit public/drying-params.js.");
@@ -269,9 +555,23 @@ function closeLevels(eps, rowsFor, params) {
     closeFitted,
     kAll: winner.params.kAll,
     k: winner.params.k,
-    trailMult: winner.params.trailMult,
+    trailMult: finalParams.trailMult,
+    delay: finalParams.delay ?? 0,
+    trailDelay: finalParams.trailDelay ?? {},
+    trailClose: adoptClose ? closing.lines : {},
+    neverCloses: never.map((n) => n.key).sort(),
     reopenWindow,
-    bandHours: band
+    bandHours: band,
+    // What the practice test said, so the choice is on the record.
+    practiceTest: {
+      storms: dry.folds,
+      reopenMaeLiveToday: scoreOf(live).mae,
+      reopenModel: adoptDrying ? best.name : live.name,
+      reopenMae: scoreOf(adoptDrying ? best : live).mae,
+      closeShared: closing.shared,
+      closePerTrail: closing.custom,
+      closePerTrailShipped: adoptClose
+    }
   };
   writeFileSync(
     new URL("../public/drying-params.js", import.meta.url),

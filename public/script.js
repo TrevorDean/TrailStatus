@@ -625,6 +625,18 @@ function predictionInfo(trail) {
   if (bucket === "closed" && p.reopenAfter) {
     return { kind: "reopen", short: `Reopen after ${dayPart(p.reopenAfter).split(" ")[0]}`, long: `Not expected to dry out before ${dayPart(p.reopenAfter, true)}. ${basis}` };
   }
+  // A trail whose steward never posts closures, after real rain: "Open" on
+  // Trailforks, but the model says it would be shut if stewarded like the rest.
+  // Gone once the predicted dry time passes, even before the next hourly run.
+  if (bucket !== "closed" && p.basis === "muddy" && !(p.muddyUntil && p.muddyUntil * 1000 < Date.now())) {
+    const until = p.muddyUntil ? ` until ~${dayPart(p.muddyUntil)}` : "";
+    const untilLong = p.muddyUntil ? ` until about ${dayPart(p.muddyUntil, true)}` : "";
+    return {
+      kind: "muddy",
+      short: `Likely muddy${until}`,
+      long: `This trail's steward doesn't post rain closures, so it stays Open even when wet. It got heavy rain recently and is probably muddy${untilLong}. Riding wet trails damages them, so use your best judgement. Estimated from radar rain and evaporation (${band}).`
+    };
+  }
   if (bucket !== "closed" && p.closeAt) {
     return { kind: "close", short: `May close ${dayPart(p.closeAt)}`, long: `Forecast rain may close this trail ${dayPart(p.closeAt, true)}. ${basis}` };
   }

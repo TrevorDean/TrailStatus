@@ -50,6 +50,20 @@ export function trailRate(trail, params) {
   return group * mult;
 }
 
+// How wet this trail must get before its steward closes it: its own fitted line
+// where the fit found one (enough closures to trust it, and it won the practice
+// test), else the shared `close`.
+export function trailClose(trail, params) {
+  return params.trailClose?.[trail?.key] ?? params.close;
+}
+
+// Hours between the bucket draining and this steward reopening — re-inspection
+// is a person's schedule, not the soil's. Per trail where fitted, else the
+// shared `delay`, else none (params files from before 2026-12-09).
+export function trailDelay(trail, params) {
+  return params.trailDelay?.[trail?.key] ?? params.delay ?? 0;
+}
+
 // Steps the bucket through `rows` (sorted by hour_ts, one trail). Returns every
 // hour's level, so a caller can read the level at any moment or scan forward.
 // An hour the archive is missing contributes nothing — neither rain nor drying —
@@ -127,28 +141,59 @@ export function wasWetted(series, closedTs, params) {
     p.hour_ts >= closedTs - LOOKBACK && p.hour_ts <= closedTs + WET_BY && p.w > params.open);
 }
 
-export function predictReopen(series, closedTs, params) {
+// The hour the bucket drains to `open` after the closure — the soil's answer,
+// before any steward delay or daylight window. null as for predictReopen().
+export function drainTime(series, closedTs, params) {
   if (!wasWetted(series, closedTs, params)) return null;
   let wet = false;
   for (const p of series) {
     if (p.hour_ts < closedTs - LOOKBACK) continue;
     if (p.w > params.open) wet = true;
     if (p.hour_ts <= closedTs) continue;
-    if (wet && p.w <= params.open) return snapToWindow(p.hour_ts, params.reopenWindow);
+    if (wet && p.w <= params.open) return p.hour_ts;
   }
   return null;
 }
 
+export function predictReopen(series, closedTs, params, trail) {
+  const drained = drainTime(series, closedTs, params);
+  if (drained === null) return null;
+  return snapToWindow(drained + trailDelay(trail, params) * HOUR, params.reopenWindow);
+}
+
 // Will this open trail close? The first hour after `fromTs` where the bucket
-// RISES through `close`, or null. A crossing, not a level: a trail the steward
-// has already reopened while the model still reads it wet is not "about to
-// close". Forecast rain is weighted by its probability by the caller, so a 30%
-// chance of an inch counts as 0.3 in, not a closure.
-export function predictClose(series, fromTs, params) {
+// RISES through the trail's close line, or null. A crossing, not a level: a
+// trail the steward has already reopened while the model still reads it wet is
+// not "about to close". Forecast rain is weighted by its probability by the
+// caller, so a 30% chance of an inch counts as 0.3 in, not a closure.
+export function predictClose(series, fromTs, params, trail) {
+  const line = trailClose(trail, params);
   let prev = null;
   for (const p of series) {
-    if (p.hour_ts > fromTs && prev !== null && prev < params.close && p.w >= params.close) return p.hour_ts;
+    if (p.hour_ts > fromTs && prev !== null && prev < line && p.w >= line) return p.hour_ts;
     prev = p.w;
   }
   return null;
+}
+
+// For a trail whose steward never posts closures: is it wet enough right now
+// that it WOULD be closed if it were stewarded like the rest — and until when?
+// Wet from the hour the bucket rises through the close line until it drains to
+// `open` (the same two lines that close and reopen every other trail; no steward
+// delay, since there is no steward decision here). `until` is null when the
+// series ends first: the forecast does not reach far enough to say.
+export function wetUntil(series, now, params, trail) {
+  const line = trailClose(trail, params);
+  let wet = false, prev = null;
+  for (const p of series) {
+    if (p.hour_ts > now) {
+      if (!wet) return { wet: false, until: null };
+      if (p.w <= params.open) return { wet: true, until: p.hour_ts };
+      continue;
+    }
+    if (prev !== null && prev < line && p.w >= line) wet = true;
+    else if (p.w <= params.open) wet = false;
+    prev = p.w;
+  }
+  return { wet, until: null };
 }

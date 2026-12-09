@@ -545,6 +545,12 @@ main {
   color: var(--warn);
 }
 
+/* "Likely muddy": the caution amber, not red — the trail is open; this is a
+   ride-with-judgement note, not a closure. */
+.prediction-muddy {
+  color: var(--warn);
+}
+
 .status-pill {
   border-radius: 999px;
   flex: 0 0 auto;

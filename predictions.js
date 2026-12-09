@@ -22,7 +22,7 @@ import { DRYING_PARAMS } from "./public/drying-params.js";
 import { fetchPredictionForecast } from "./public/weather.js";
 import { isClosedStatus, isRideableStatus } from "./public/status-buckets.js";
 import { classifyClosure, eventTime, mergeRain, scheduledReopen, pastSchedule, inScheduledClosure } from "./closure-classify.js";
-import { simulate, predictReopen, predictClose, wasWetted, levelAt, snapToWindow } from "./drying-model.js";
+import { simulate, predictReopen, predictClose, wasWetted, levelAt, snapToWindow, trailClose, wetUntil } from "./drying-model.js";
 
 const HOUR = 3600;
 // Per environment, because staging shares production's KV namespace: on
@@ -62,10 +62,10 @@ export function closureStarts(events) {
 // `close` when the window ends, in which case that is when it fails to reopen.
 function closeOutsideSchedule(trail, series, now, params) {
   for (let from = now, i = 0; i < 10; i++) {
-    const close = predictClose(series, from, params);
+    const close = predictClose(series, from, params, trail);
     if (close === null || !inScheduledClosure(trail, close)) return close;
     const end = scheduledReopen(trail, close);
-    if ((levelAt(series, end) ?? 0) >= params.close) return end;
+    if ((levelAt(series, end) ?? 0) >= trailClose(trail, params)) return end;
     from = end;
   }
   return null;
@@ -88,14 +88,14 @@ export function predictTrail(trail, status, closedTs, observed, forecast, now, p
     // fell during Big Cedar's Monday closure decides whether it opens Tuesday.
     if (cls.category === "scheduled") {
       const end = scheduledReopen(trail, closedTs);
-      if (end > now && (levelAt(series, end) ?? 0) < params.close) return { basis: "scheduled", reopenAt: end, w };
+      if (end > now && (levelAt(series, end) ?? 0) < trailClose(trail, params)) return { basis: "scheduled", reopenAt: end, w };
       if (end <= now) cls = classifyClosure(trail, end, observed, now);
       else cls = { predictable: true };
       closedTs = end;
     }
     if (!cls.predictable) return { basis: cls.category, w };
     if (!wasWetted(series, closedTs, params)) return { basis: "unexplained", w };
-    let reopen = predictReopen(series, closedTs, params);
+    let reopen = predictReopen(series, closedTs, params, trail);
     if (reopen === null) return { basis: "weather", reopenAfter: rows[rows.length - 1].hour_ts, w };
     reopen = pastSchedule(trail, reopen);
     // The bucket has already drained but the steward has not reopened yet:
@@ -116,6 +116,19 @@ export function predictTrail(trail, status, closedTs, observed, forecast, now, p
     // ground rides fine after a storm, the owner's call 2026-12-09), so a close
     // warning there can only ever be a false alarm.
     if (trail.allWeather) return { basis: "all-weather", w };
+    // A trail whose steward never posts closures (fitted: crossed the close line
+    // in 3+ storms, never once closed on Trailforks) stays "Open" through every
+    // storm — which does not make it dry. No close warning, since it will not
+    // close; instead, while the bucket says it would be shut if it were stewarded
+    // like the rest, say it is probably muddy and until when (the owner's call,
+    // 2026-12-09). Not logged: there is no steward decision to grade it against.
+    if (params.neverCloses?.includes(trail.key)) {
+      const wet = wetUntil(series, now, params, trail);
+      if (!wet.wet) return { basis: "never-closes", w };
+      return wet.until
+        ? { basis: "muddy", muddyUntil: wet.until, w }
+        : { basis: "muddy", muddyAfter: rows[rows.length - 1].hour_ts, w };
+    }
     const close = closeOutsideSchedule(trail, series, now, params);
     if (close !== null && close - now <= CLOSE_HORIZON_H * HOUR) return { basis: "forecast", closeAt: close, w };
     return { basis: "open", w };

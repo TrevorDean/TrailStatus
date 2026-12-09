@@ -15,7 +15,7 @@ const src = readFileSync("public/script.js", "utf8")
   .replace('from "/trails.js"', 'from "../public/trails.js"')
   .replace('from "/trail-stats.js"', 'from "../public/trail-stats.js"');
 
-const [CLOSED, OPEN, REOPENED, OVERDUE, PLAIN, SCHEDULED] = TRAILS.slice(0, 6).map((t) => t.key);
+const [CLOSED, OPEN, REOPENED, OVERDUE, PLAIN, SCHEDULED, MUDDY, DRIED] = TRAILS.slice(0, 8).map((t) => t.key);
 const now = Date.now() / 1000;
 const STATUSES = {
   [CLOSED]: { status: "Closed", updated: "1 day" },
@@ -23,7 +23,9 @@ const STATUSES = {
   [REOPENED]: { status: "Open", updated: "1 min" },   // reopened since the estimate
   [OVERDUE]: { status: "Closed", updated: "3 days" },
   [PLAIN]: { status: "Open", updated: "1 day" },
-  [SCHEDULED]: { status: "Closed", updated: "2 hours" }
+  [SCHEDULED]: { status: "Closed", updated: "2 hours" },
+  [MUDDY]: { status: "Open", updated: "5 days" },
+  [DRIED]: { status: "Open", updated: "5 days" }
 };
 const PREDICTIONS = {
   updatedAt: new Date().toISOString(),
@@ -35,7 +37,11 @@ const PREDICTIONS = {
     [OVERDUE]: { basis: "weather", reopenAt: now + 3600, overdue: true },
     [PLAIN]: { basis: "open" },
     // Tuesday 2026-10-13 1am CDT — a standing schedule's end, shown to the hour.
-    [SCHEDULED]: { basis: "scheduled", reopenAt: Date.parse("2026-10-13T06:00:00Z") / 1000 }
+    [SCHEDULED]: { basis: "scheduled", reopenAt: Date.parse("2026-10-13T06:00:00Z") / 1000 },
+    // A trail whose steward never posts closures, after heavy rain.
+    [MUDDY]: { basis: "muddy", muddyUntil: now + 2 * 86400 },
+    // ...and one whose predicted dry time passed before the next hourly run.
+    [DRIED]: { basis: "muddy", muddyUntil: now - 3600 }
   }
 };
 
@@ -94,6 +100,11 @@ console.log("=== estimates present ===");
   check("nothing to say: nothing shown", line(d, PLAIN), null);
   check("scheduled closure: the exact reopening hour, no '~'", /^Reopens \S+ 1 AM$/.test(line(d, SCHEDULED)?.textContent || ""), true);
   check("...and says it is the regular schedule", /regular schedule/.test(line(d, SCHEDULED)?.getAttribute("title") || ""), true);
+  check("never-closes trail after rain: 'Likely muddy until ~…'", /^Likely muddy until ~/.test(line(d, MUDDY)?.textContent || ""), true);
+  check("...in the caution amber, not the closure red", line(d, MUDDY)?.classList.contains("prediction-muddy"), true);
+  check("...and its title says to use judgement", /best judgement/.test(line(d, MUDDY)?.getAttribute("title") || ""), true);
+  check("...and adds no grid cell", cellsOf(rowFor(d, MUDDY)).length, cellsOf(rowFor(d, PLAIN)).length);
+  check("past its dry time: the note is gone", line(d, DRIED), null);
   check("the estimate lives inside the Updated cell", line(d, CLOSED)?.parentElement.classList.contains("status-updated"), true);
   check("and adds no grid cell", cellsOf(rowFor(d, CLOSED)).length, cellsOf(rowFor(d, PLAIN)).length);
   check("heading still matches the row", d.querySelector(".trail-heading").children.length, cellsOf(rowFor(d, CLOSED)).length);
@@ -105,6 +116,7 @@ console.log("=== estimates present ===");
   check("closed trail's popup spells out the estimate", /Estimate:<\/strong> Estimated reopening /.test(popupFor(CLOSED) || ""), true);
   check("open trail's popup carries the warning", /Forecast rain may close/.test(popupFor(OPEN) || ""), true);
   check("a trail with nothing to say has no Estimate row", /Estimate:/.test(popupFor(PLAIN) || ""), false);
+  check("the muddy trail's popup carries the note", /stays Open even when wet/.test(popupFor(MUDDY) || ""), true);
 }
 
 console.log("\n=== /api/predictions down ===");

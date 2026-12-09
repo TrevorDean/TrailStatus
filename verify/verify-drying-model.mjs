@@ -7,7 +7,8 @@
 //
 // No jsdom, no D1, no network — synthetic rows only.
 // Exits NON-ZERO on failure, like verify-rain-history.
-import { simulate, predictReopen, predictClose, wasWetted, snapToWindow, localHour } from "../drying-model.js";
+import { simulate, predictReopen, predictClose, wasWetted, snapToWindow, localHour, drainTime } from "../drying-model.js";
+import { DRYING_PARAMS } from "../public/drying-params.js";
 import { predictTrail, closureStarts, logRows } from "../predictions.js";
 import { shapePredictionForecast } from "../public/weather.js";
 import { TRAILS } from "../public/trails.js";
@@ -86,6 +87,52 @@ console.log("\n=== closing ===");
   check("forecast rain crossing `close` flags that hour", predictClose(storm, T0, PARAMS), T0 + 5 * H);
   const drizzle = simulate(rows(T0, 30, (i) => (i === 5 ? { rain: 0.1, et0: 0 } : {})), TRAIL, PARAMS);
   check("rain below `close` flags nothing", predictClose(drizzle, T0, PARAMS), null);
+}
+
+console.log("\n=== per-trail numbers ===");
+{
+  const storm = simulate(rows(T0, 30, (i) => (i === 5 ? { rain: 0.3, et0: 0 } : {})), TRAIL, PARAMS);
+  check("a trail's own close line is used (0.3 in does not reach its 0.5)",
+    predictClose(storm, T0, { ...PARAMS, trailClose: { t: 0.5 } }, TRAIL), null);
+  check("...and the shared line for a trail without one",
+    predictClose(storm, T0, { ...PARAMS, trailClose: { other: 0.5 } }, TRAIL), T0 + 5 * H);
+
+  const r = rows(T0 - 24 * H, 24 * 10, (i) => (i === 26 ? { rain: 1, et0: 0 } : {}));
+  const s = simulate(r, TRAIL, PARAMS);
+  const drained = drainTime(s, T0, PARAMS);
+  const plain = predictReopen(s, T0, PARAMS, TRAIL);
+  const delayed = predictReopen(s, T0, { ...PARAMS, trailDelay: { t: 12 } }, TRAIL);
+  check("steward delay: reopening comes at least that long after draining", delayed >= drained + 12 * H, true);
+  check("...later than with no delay", delayed > plain, true);
+  check("...still inside the steward window", localHour(delayed) >= 8 && localHour(delayed) < 20, true);
+  check("the shared delay covers a trail without its own", predictReopen(s, T0, { ...PARAMS, delay: 12 }, TRAIL), delayed);
+  check("no delay at all in an older params file", predictReopen(s, T0, PARAMS, TRAIL), snapToWindow(drained, PARAMS.reopenWindow));
+}
+
+console.log("\n=== trails that never close ===");
+{
+  const NC = { ...PARAMS, neverCloses: ["t"] };
+  const fc = rows(T0, 24 * 7, () => ({}));
+  // An inch ten hours ago: the bucket is full and drains 0.01 in/h to `open`.
+  const soaked = rows(T0 - 48 * H, 48, (i) => (i === 38 ? { rain: 1, et0: 0 } : {}));
+  const m = predictTrail(TRAIL, "Open", null, soaked, fc, T0, NC);
+  check("heavy rain received: 'muddy'", m.basis, "muddy");
+  check("...until the bucket drains to `open`, ~80 h from now", Math.abs(m.muddyUntil - (T0 + 80 * H)) <= H, true);
+  check("...and never a close warning", m.closeAt, undefined);
+  const stillWet = predictTrail(TRAIL, "Open", null, soaked, rows(T0, 24, () => ({ et0: 0 })), T0, NC);
+  check("forecast ends before it dries: 'muddy' with no end time", [stillWet.basis, stillWet.muddyUntil, typeof stillWet.muddyAfter], ["muddy", undefined, "number"]);
+
+  const coming = predictTrail(TRAIL, "Open", null, rows(T0 - 48 * H, 48, () => ({})), rows(T0, 72, (i) => (i === 10 ? { rain: 0.5, et0: 0 } : {})), T0, NC);
+  check("heavy rain only forecast: no warning, no note yet", [coming.basis, coming.closeAt], ["never-closes", undefined]);
+  const dried = predictTrail(TRAIL, "Open", null, rows(T0 - 200 * H, 200, (i) => (i === 10 ? { rain: 1, et0: 0 } : {})), fc, T0, NC);
+  check("rained long ago and drained since: no note", dried.basis, "never-closes");
+  check("all-weather wins: Oak Cliff gets no muddy note",
+    predictTrail({ ...TRAIL, allWeather: true }, "Open", null, soaked, fc, T0, NC).basis, "all-weather");
+  check("a muddy note is not logged (no steward decision to grade)", logRows({ t: m }, { t: "Open" }, T0).length, 0);
+  check("every shipped never-closes key is a real trail",
+    (DRYING_PARAMS.neverCloses || []).every((k) => TRAILS.some((t) => t.key === k)), true);
+  check("...and none of them is all-weather",
+    (DRYING_PARAMS.neverCloses || []).some((k) => TRAILS.find((t) => t.key === k)?.allWeather), false);
 }
 
 console.log("\n=== predictTrail: who gets a time ===");
