@@ -147,6 +147,9 @@ console.log("\n=== predictTrail: who gets a time ===");
   check("open trail, heavy rain in 10 h: closeAt", openStorm.closeAt, T0 + 10 * H);
   const openFar = predictTrail(TRAIL, "Open", null, dry, rows(T0, 24 * 7, (i) => (i === 100 ? { rain: 0.5, et0: 0 } : {})), T0, PARAMS);
   check("open trail, rain beyond 48 h: no warning yet", [openFar.basis, openFar.closeAt], ["open", undefined]);
+  const allWeather = predictTrail({ ...TRAIL, allWeather: true }, "Open", null, dry, rows(T0, 72, (i) => (i === 10 ? { rain: 0.5, et0: 0 } : {})), T0, PARAMS);
+  check("all-weather trail, heavy rain in 10 h: never warned", [allWeather.basis, allWeather.closeAt], ["all-weather", undefined]);
+  check("Oak Cliff is flagged all-weather", TRAILS.find((t) => t.key === "oak-cliff-nature-preserve")?.allWeather, true);
   check("no data: declines", predictTrail(TRAIL, "Closed", T0, [], fc, T0, PARAMS).basis, "no-data");
 }
 

@@ -112,6 +112,10 @@ export function predictTrail(trail, status, closedTs, observed, forecast, now, p
   }
 
   if (isRideableStatus(status)) {
+    // An all-weather trail does not close for rain by design (Oak Cliff's rocky
+    // ground rides fine after a storm, the owner's call 2026-12-09), so a close
+    // warning there can only ever be a false alarm.
+    if (trail.allWeather) return { basis: "all-weather", w };
     const close = closeOutsideSchedule(trail, series, now, params);
     if (close !== null && close - now <= CLOSE_HORIZON_H * HOUR) return { basis: "forecast", closeAt: close, w };
     return { basis: "open", w };
