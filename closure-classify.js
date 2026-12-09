@@ -149,8 +149,12 @@ export function eventTime(row) {
   return Date.parse(row.observed_at) / 1000;
 }
 
+// One formatter per zone, reused: see localHour() in drying-model.js for why.
+const dowFmts = new Map();
 export function localDow(ts, tz = "America/Chicago") {
-  const d = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(new Date(ts * 1000));
+  let fmt = dowFmts.get(tz);
+  if (!fmt) dowFmts.set(tz, fmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }));
+  const d = fmt.format(new Date(ts * 1000));
   return { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[d];
 }
 

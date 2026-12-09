@@ -77,9 +77,16 @@ export function levelAt(series, ts) {
 // Stewards reopen in daylight, after walking the trail. A bucket that drains at
 // 3am does not mean a 3am reopening; it means the first check after it. The
 // window is local time, learned from the archive by the fit.
+//
+// One formatter per time zone, built once. Constructing an Intl.DateTimeFormat
+// per call holds ~16 KB outside the JS heap that GC does not reclaim promptly
+// (Node 26.3: 300k calls = 4.8 GB RSS), and the fit calls this millions of times —
+// on 2026-12-09 it filled WSL's 15 GB + swap and stalled.
+const hourFmts = new Map();
 export function localHour(ts, tz = "America/Chicago") {
-  return Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "2-digit", hour12: false })
-    .format(new Date(ts * 1000))) % 24;
+  let fmt = hourFmts.get(tz);
+  if (!fmt) hourFmts.set(tz, fmt = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "2-digit", hour12: false }));
+  return Number(fmt.format(new Date(ts * 1000))) % 24;
 }
 
 export function snapToWindow(ts, window) {
