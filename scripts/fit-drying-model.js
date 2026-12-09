@@ -5,6 +5,7 @@
 //   node scripts/fit-drying-model.js --remote          # fit + report, writes nothing
 //   node scripts/fit-drying-model.js --remote --write  # ...and emit public/drying-params.js
 //   node scripts/fit-drying-model.js --from a.json     # fit a saved loadArchive() dump
+//   ... --write --close 0.206                          # override the fitted close line
 //
 // Two drying variants are fitted side by side — ET0 and average temperature —
 // and the one with the lower LEAVE-ONE-TRAIL-OUT error wins. That error is the
@@ -238,9 +239,17 @@ function closeLevels(eps, rowsFor, params) {
     .map((l) => `${l.e.trail_key}@${l.e.closed_at.slice(5, 10)}=${l.w.toFixed(2)}`).join("  "));
   // The 20th percentile: a level most real closures had reached. Lower would
   // flag every drizzle; higher would miss the stewards who close early.
-  const close = +Math.max(winner.params.open * 2, pct(ws, 0.2)).toFixed(3);
+  const closeFitted = +Math.max(winner.params.open * 2, pct(ws, 0.2)).toFixed(3);
   console.log(`\nbucket at closure: min ${Math.min(...ws).toFixed(2)}  p20 ${pct(ws, 0.2).toFixed(2)}  ` +
-    `median ${median(ws).toFixed(2)}  max ${Math.max(...ws).toFixed(2)} in  →  close threshold ${close} in`);
+    `median ${median(ws).toFixed(2)}  max ${Math.max(...ws).toFixed(2)} in  →  close threshold ${closeFitted} in`);
+  // --close <in> overrides the fitted line: the 20th percentile is one
+  // reasonable rule, not the only one, and the owner may trade catches for
+  // fewer false alarms (2026-12-09: the fit said 0.132, replay preferred 0.206).
+  // Both values are written, so the choice stays visible in the params file.
+  const closeIdx = process.argv.indexOf("--close");
+  const close = closeIdx > 0 ? +process.argv[closeIdx + 1] : closeFitted;
+  if (!(close > 0)) throw new Error(`--close needs a positive number of inches, got ${process.argv[closeIdx + 1]}`);
+  if (close !== closeFitted) console.log(`close threshold OVERRIDDEN by --close: using ${close} in (fitted ${closeFitted})`);
 
   const band = Math.round(summary(winner.loto).p80_abs);
   console.log(`display band: ±${band} h (80th percentile of leave-one-trail-out error)`);
@@ -257,6 +266,7 @@ function closeLevels(eps, rowsFor, params) {
     cap: winner.params.cap,
     open: winner.params.open,
     close,
+    closeFitted,
     kAll: winner.params.kAll,
     k: winner.params.k,
     trailMult: winner.params.trailMult,
