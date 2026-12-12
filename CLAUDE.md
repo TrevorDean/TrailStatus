@@ -39,6 +39,9 @@ curl https://ntx.trailstatus.workers.dev/api/predictions  # the live reopen/clos
 npx wrangler d1 execute ntx-history --remote --command "SELECT trail_key, datetime(made_at,'unixepoch') made, basis, status, datetime(reopen_at,'unixepoch') reopen, datetime(close_at,'unixepoch') close FROM prediction_log WHERE made_at > strftime('%s','now','-7 days') ORDER BY trail_key, made_at"  # every estimate shown this week — grade against status_events
 node scripts/grade-predictions.js --remote    # the weekly review: grade estimates since the last refit (read-only)
 node scripts/grade-predictions.js --remote --since 2026-11-01 --until 2026-12-01   # ...any window
+node scripts/check-backups.js                 # age of the newest daily backup (exit 1 past 30 h)
+scripts/verify-backup.sh                      # the restore drill: newest backup → scratch SQLite → counts + fit/grader diff vs live
+BACKUP_DEST=<synced folder> scripts/backup-pull.sh   # weekly second copy, plus an encrypted private/
 node scripts/extract-soil.js                  # re-check soil against scripts/soil.lock.json (exit 1 on drift)
 node scripts/extract-soil.js --write          # look up soil and splice it into trails.js (one-time)
 CI=true npx wrangler d1 migrations apply ntx-history --remote   # apply a new migrations/ file to the real archive
@@ -281,6 +284,61 @@ Two gauges 5 km apart differed 4×, which is the point: no single nearby gauge c
    **Cost:** ~33k D1 rows read per run (measured 2026-10-13), ~16% of the free tier's 5M/day, writes nothing to D1; one KV write an hour. `rain_hourly` is queried with every `trail_key` named, because its only index is the `(trail_key, hour_ts)` primary key — a bare `hour_ts >= ?` scanned the whole, ever-growing table. That is 59 bound parameters; D1's cap is 100.
 
    **Display** (`predictionInfo()` in `script.js`, the one reader): coarse on purpose — "Reopen ~Thu PM", "May close today eve" — because the model is good to about a day. An estimate shows only while the live status still agrees with it, since predictions are up to an hour old. `loadPredictions()` follows `loadWeather()`'s contract: parallel, never awaited, silent on failure.
+
+## Backups and restore
+
+Set up 2026-12-12. Before that there was no copy of the archive outside Cloudflare. **What can never be rebuilt** is the reason this exists: `status_events`, `scrape_runs` (Trailforks shows only today's status), `rain_hourly` (MRMS keeps only the newest hour), `forecast_snapshots` and `prediction_log`. `weather_hourly` is re-fetchable for the last 92 days only. `trail_state` rebuilds from `status_events`; every KV value is rewritten by the crons within an hour; code is in git.
+
+**Three layers:**
+
+| Layer | What | Covers | Keeps |
+| --- | --- | --- | --- |
+| D1 Time Travel | Cloudflare's built-in point-in-time restore, always on | a bad write or migration | 7 days (free plan), **in place only** |
+| Daily off-site | private repo **`TrevorDean/TrailStatus-backups`**, workflow `backup.yml` at 09:02 UTC → `scripts/backup-d1.js` → gzip → `age` → one release `backup-YYYY-MM-DD` | losing the database or the Cloudflare account | 14 daily, 8 weekly, 12 monthly (`backup-prune.js`) |
+| Weekly local | `scripts/backup-pull.sh` copies the newest release **plus an encrypted `private/`** to the owner's synced Google Drive folder | losing GitHub, or this machine | newest 8 |
+
+**healthchecks.io** expects a ping from every daily run (6 h grace) and emails the owner if one is missed; a failed run also pings `/fail`. `node scripts/check-backups.js` prints the newest backup's age and exits 1 past 30 h — it is the weekly review's first step.
+
+**How a backup is checked before it is kept.** `backup-d1.js` exports twice — the main tables, and the three `alert_*` tables on their own (personal data, deleted from releases after **14 days** by the prune, so an unsubscribe leaves every backup within two weeks — the privacy notes in `index.html` say so). It loads each dump into a scratch SQLite file and compares every table's row count with the **live** database counted up to the dump's own newest key; an append-only table that differs fails the run, so a bad copy never becomes the latest. Three things learned building it:
+- **`wrangler d1 export` blocks every other query while it runs.** Measured 2026-12-12: **~8–10 s** for the main file, ~3 s for alerts; no 5-minute heartbeat was lost. Watch `exportSeconds` in `manifest.json` as the archive grows.
+- **`--table` exports omit the indexes.** `backup-d1.js` appends their `CREATE INDEX IF NOT EXISTS` from the live schema and checks all are present.
+- **Loading the dump needs ONE transaction.** ~400k single-row INSERTs committed one at a time took over ten minutes; wrapped, seconds.
+
+**The encryption key.** `scripts/backup-recipient.txt` is the **public** key (safe in this repo; it can only encrypt). The private key is `~/.config/trailstatus/backup.key` in WSL **and in the owner's password manager and on paper — without it no backup can be read**. It is a classic X25519 key (`age-keygen -pq=false`): age 1.4's default post-quantum key is not readable by older `age`, including Ubuntu's apt one on the runner.
+
+**The restore drill: `scripts/verify-backup.sh [tag | --dir folder]`.** Decrypts a backup into a scratch SQLite file (never into D1), then: `integrity_check`, row counts, newest keys and indexes against `manifest.json`, and finally runs **`fit-drying-model.js` and `grade-predictions.js` on the restored copy and on the live database and diffs them** — the project's real consumers agreeing is the proof. First run 2026-12-12: all identical. Reads ~0.5M D1 rows, writes none. Yearly, from `private/TODO.md`. The scripts read a restored file through `--db <file.sqlite>` on `query()` in `scripts/build-episodes.js`.
+
+### Restoring
+
+**A bad write, noticed within 7 days** — in place, undoable:
+
+```bash
+npx wrangler d1 time-travel info ntx-history --timestamp=2026-12-12T08:00:00Z   # find the bookmark before the damage
+npx wrangler d1 time-travel restore ntx-history --timestamp=2026-12-12T08:00:00Z # prints a bookmark to undo THIS restore
+```
+
+Everything written after that moment is lost too — note what the crons wrote since (status transitions re-appear on the next tick; weather and rain catch up 48 h / 46 h).
+
+**The database or the account is gone** — from the newest release (or the Drive copy):
+
+1. **Switch the account to Workers Paid for the month.** A full restore is ~650k row writes; the free tier allows 100k a day **account-wide**, so on the free plan it takes a week and blocks the live archive meanwhile (the 2026-09-04 outage).
+2. `npx wrangler d1 create ntx-history`, `npx wrangler kv namespace create TRAIL_CACHE`. Put the new ids in `wrangler.toml` (both envs) **and** `KV_NAMESPACE_ID` in `scripts/update-trail-status.js`.
+3. `age -d -i ~/.config/trailstatus/backup.key ntx-history-*.sql.gz.age | gunzip > restore.sql` — then `npx wrangler d1 execute ntx-history --remote --file restore.sql`. **Do not apply migrations first**: the dump carries every `CREATE TABLE`, its indexes, and `d1_migrations` itself, so later migrations still know where they stand. Same for `alerts-*` if present.
+4. Check it: `scripts/verify-backup.sh` against the new database's counts, or `npm run history -- --remote`.
+5. A new account also means a new `CLOUDFLARE_API_TOKEN` (KV write) in this repo's secrets, a new `CLOUDFLARE_D1_BACKUP_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` in the backups repo, `npx wrangler login`, then `npm run deploy`. KV refills itself within the hour.
+
+### Secrets and config that cannot be backed up — how to recreate each
+
+| Item | Where it lives | What it needs | Notes |
+| --- | --- | --- | --- |
+| `CLOUDFLARE_API_TOKEN` | TrailStatus repo, Actions secret | Account › Workers KV Storage › Edit | the scraper's KV writes |
+| GitHub PAT (fine-grained) | the two cron-job.org status jobs | TrailStatus: Actions read & write | expires ~2027-08-10; rotation in `private/TODO.md` |
+| cron-job.org jobs (2) | cron-job.org account | POST `workflow_dispatch` for batch 1 and 2 | settings in `private/TODO_cron_change.md` |
+| `CLOUDFLARE_D1_BACKUP_TOKEN` | backups repo, Actions secret | Account › D1 › Edit (export requires Edit) | separate from the KV token so each rotates alone |
+| `CLOUDFLARE_ACCOUNT_ID`, `HC_PING_URL` | backups repo, Actions secrets | — | the ping URL is on the healthchecks.io check |
+| `RESEND_API_KEY` | Worker secret, prod and staging | Resend sending key | not set yet (alerts unlaunched) |
+| age private key | WSL + password manager + paper | — | **the only thing that can read the backups** |
+| wrangler login | WSL, OAuth | `npx wrangler login` | — |
 
 ## Email alerts (the only personal data here)
 
@@ -535,7 +593,7 @@ Note `--local` only ever sees the **first page** of a paginated listing, since o
 
 ## Verifying frontend changes
 
-There is no test framework, but `verify/` holds 18 harnesses; most boot the real
+There is no test framework, but `verify/` holds 20 harnesses; most boot the real
 `public/script.js` with Leaflet and `fetch` stubbed and assert on the DOM it
 produces. Run them all with **`npm run verify`**, or one at a time from the repo
 root (they resolve `public/…` relative to the cwd, and their generated temp
@@ -558,6 +616,7 @@ module relative to `verify/` — so they must be run from the root):
 | `verify-drying-model.mjs` | **No jsdom, no D1, no network** — the bucket (fill, cap, floor, group rate, temp variant), that a closure ahead of the rain is not reopened before it arrives, that unexplained and late-rain closures get no time, the steward window, crossing-only close warnings, every declining `basis` in `predictTrail()`, `closureStarts()`, and probability-weighted forecast rain. **Exits non-zero on failure** |
 | `verify-predictions-ui.mjs` | the estimate line and popup row: shown only when the live status agrees, inside the Updated cell with no extra grid cell, and nothing at all when `/api/predictions` fails. **Exits non-zero on failure** |
 | `verify-forecast-cache.mjs` | **No jsdom, no KV, no network** — the Worker cron's hourly `trail_weather` write: once per clock hour, never on a failed fetch. **Exits non-zero on failure** |
+| `verify-backup.mjs` | **No jsdom, no D1, no gh** — which releases `backup-prune.js` keeps (14 daily, first of each week for 8, first of each month for 12, even when a run was missed), that the alert-email file leaves every backup at 14 days, how a dump is judged against live counts, and `fingerprint()` of a SQLite file. **Exits non-zero on failure** |
 | `verify-weather.mjs` | the Rain 8h column and the popup block: peak, 8 bars, one aria-label, and that a missing forecast, a 503, or an aged-out cache all keep the row's cell count. **Exits non-zero on failure** |
 
 **What they cannot do:** `JSDOM` is constructed without `resources: "usable"`, so
@@ -567,7 +626,7 @@ Chromium can't be installed here without sudo. `verify-grid.mjs` exists precisel
 because the grid footgun is invisible to the others.
 
 **They print; most do not fail.** Only `verify-filter-persist`,
-`verify-stats-toggle`, `verify-weather`, `verify-history`, `verify-forecast-cache`, `verify-weather-history`, `verify-rain-history`, `verify-drying-model`, `verify-predictions-ui` and `verify-dom` exit non-zero. The rest print `FAIL` or `MISMATCH REMAINS`
+`verify-stats-toggle`, `verify-weather`, `verify-history`, `verify-forecast-cache`, `verify-weather-history`, `verify-rain-history`, `verify-drying-model`, `verify-predictions-ui`, `verify-backup` and `verify-dom` exit non-zero. The rest print `FAIL` or `MISMATCH REMAINS`
 and still exit 0, so `npm run verify` cannot yet gate a commit — someone has to
 read the output. Worth fixing if these ever go into CI.
 

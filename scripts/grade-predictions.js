@@ -66,7 +66,7 @@ const meta = Object.fromEntries(TRAILS.map((t) => [t.key, t]));
 
 // ---- Read the archive (read-only) ----
 const from = since - LOOK_BACK_D * DAY;
-console.log(`Grading ${day(since)} → ${day(until)}${arg("--since") ? "" : ` (since the last refit, ${DRYING_PARAMS.fittedAt})`}, ${remote ? "REMOTE" : "local"} archive…`);
+console.log(`Grading ${day(since)} → ${day(until)}${arg("--since") ? "" : ` (since the last refit, ${DRYING_PARAMS.fittedAt})`}, ${arg("--db") ? `file ${arg("--db")}` : remote ? "REMOTE" : "local"} archive…`);
 const logRows = query(`SELECT trail_key, made_at, basis, status, reopen_at, reopen_after, close_at, overdue FROM prediction_log WHERE made_at >= ${from} AND made_at < ${until} ORDER BY trail_key, made_at`, remote);
 const events = query(`SELECT trail_key, prev_status, status, reported_ts, observed_at FROM status_events WHERE observed_at >= '${new Date(from * 1000).toISOString()}' ORDER BY trail_key, observed_at`, remote);
 // rain_hourly is only keyed (trail_key, hour_ts), so this scans it — a few

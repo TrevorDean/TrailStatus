@@ -1,0 +1,4 @@
+# age public key for TrailStatus backups (scripts/backup-d1.js workflow, backup-pull.sh).
+# Public by design: it can only ENCRYPT. The private key is kept offline by the owner.
+# Classic X25519 (age-keygen -pq=false) so any age version, including Ubuntu's apt one, can use it.
+age1l4mt7j28u82el4tnudhc8w00weudp5v6mf5gnt085uysj7x4edysz4t4g5

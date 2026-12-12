@@ -14,6 +14,7 @@
 // wrangler's own OAuth session covers it.
 
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { TRAILS } from "../public/trails.js";
 import { isClosedStatus } from "../public/status-buckets.js";
 import {
@@ -37,7 +38,20 @@ export { isClosedStatus, scheduledOverlap, REOPEN_GRACE, mergeRain };
 const DB = "ntx-history";
 const HOUR = 3600;
 
+// `--db <file.sqlite>` on any script that reads through query() (this one,
+// fit-drying-model.js, grade-predictions.js) reads a plain SQLite file instead
+// of D1 — a restored backup, for scripts/verify-backup.sh. Read-only, and it
+// costs nothing against the D1 quota. It wins over --remote.
+const dbArg = process.argv.indexOf("--db");
+let localDb = null;
 export function query(sql, remote) {
+  if (dbArg > 0) {
+    if (!localDb) {
+      const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
+      localDb = new DatabaseSync(process.argv[dbArg + 1], { readOnly: true });
+    }
+    return localDb.prepare(sql).all().map((r) => ({ ...r }));
+  }
   const args = ["wrangler", "d1", "execute", DB, "--json", `--command=${sql}`];
   if (remote) args.push("--remote");
   const out = execFileSync("npx", args, { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });

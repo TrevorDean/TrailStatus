@@ -5,6 +5,7 @@
 //   node scripts/fit-drying-model.js --remote          # fit + report, writes nothing
 //   node scripts/fit-drying-model.js --remote --write  # ...and emit public/drying-params.js
 //   node scripts/fit-drying-model.js --from a.json     # fit a saved loadArchive() dump
+//   node scripts/fit-drying-model.js --db restored.sqlite  # fit a restored backup (scripts/verify-backup.sh)
 //   ... --write --close 0.206                          # override the fitted close line
 //
 // Two drying variants are fitted side by side — ET0 and average temperature —
