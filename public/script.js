@@ -617,7 +617,10 @@ function predictionInfo(trail) {
     return { kind: "reopen", short: `Reopens ${dayName(p.reopenAt)} ${at}`, long: `Closed on its regular schedule; reopens ${dayName(p.reopenAt, true)} at ${at}.` };
   }
   if (bucket === "closed" && p.overdue) {
-    return { kind: "reopen", short: "Should be dry", long: `Should be dry by now; waiting on the trail steward. ${basis}` };
+    // "Due to reopen", not "Should be dry" (2026-12-12): the model predicts when
+    // stewards reopen, and never observes the ground — it cannot tell a dry trail
+    // awaiting its steward from a wet one it dried too fast.
+    return { kind: "reopen", short: "Due to reopen", long: `Past when this trail usually reopens after rain like this. ${basis}` };
   }
   if (bucket === "closed" && p.reopenAt) {
     return { kind: "reopen", short: `Reopen ~${dayPart(p.reopenAt)}`, long: `Estimated reopening ${dayPart(p.reopenAt, true)}. ${basis}` };

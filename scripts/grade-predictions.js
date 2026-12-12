@@ -20,7 +20,7 @@
 //    0–12 h, 12–24 h, 24–48 h, 48 h+. Each closure contributes ONE number per
 //    bucket — the median of its rows — so a closure shown 100 times does not
 //    outvote one shown 10 times. Negative = predicted too early.
-//    "Should be dry" rows (overdue) are not reopening estimates ("now + 1 h"),
+//    "Due to reopen" rows (overdue; "Should be dry" before 2026-12-12) are not reopening estimates ("now + 1 h"),
 //    so they are left out of the error and reported as how far AHEAD of the real
 //    reopening the note first appeared. Scheduled reopenings are graded apart.
 //  - CLOSE WARNINGS. A closure was warned if, in the WARN_WINDOW_H before it, the
@@ -117,7 +117,7 @@ for (const [key, list] of Object.entries(timeline)) {
       if (errs.length) byBucket[b].push(median(errs));
     }
     if (!est.length && !dry && !sched.length && !rows.some((r) => r.reopen_after != null)) {
-      perClosure.push({ trail: key, closed: fmt(closedEv.t), reopened: fmt(ev.t), "first est (err h @ lead h)": "no estimate shown", "last est err h": null, "'Should be dry' ahead h": null });
+      perClosure.push({ trail: key, closed: fmt(closedEv.t), reopened: fmt(ev.t), "first est (err h @ lead h)": "no estimate shown", "last est err h": null, "'Due to reopen' ahead h": null });
       return;
     }
     const first = est[0], last = est[est.length - 1];
@@ -127,7 +127,7 @@ for (const [key, list] of Object.entries(timeline)) {
       reopened: fmt(ev.t),
       "first est (err h @ lead h)": first ? `${r1((first.reopen_at - ev.t) / HOUR)} @ ${r1((ev.t - first.made_at) / HOUR)}` : (rows.some((r) => r.reopen_after != null) ? "'after …' only" : "-"),
       "last est err h": last ? r1((last.reopen_at - ev.t) / HOUR) : null,
-      "'Should be dry' ahead h": dry ? r1((ev.t - dry.made_at) / HOUR) : null
+      "'Due to reopen' ahead h": dry ? r1((ev.t - dry.made_at) / HOUR) : null
     });
   });
 }
@@ -193,8 +193,8 @@ console.table(LEAD_BUCKETS.map(([b]) => {
   const a = byBucket[b];
   return { lead: b, closures: a.length, "median err": r1(median(a)), "median |err|": r1(median(a.map(Math.abs))), "too early": `${a.filter((x) => x < 0).length}/${a.length}` };
 }));
-const dryLeads = perClosure.map((p) => p["'Should be dry' ahead h"]).filter((x) => x != null);
-if (dryLeads.length) console.log(`"Should be dry" first appeared a median ${r1(median(dryLeads))} h before the real reopening (${dryLeads.length} closures, max ${Math.max(...dryLeads)} h).`);
+const dryLeads = perClosure.map((p) => p["'Due to reopen' ahead h"]).filter((x) => x != null);
+if (dryLeads.length) console.log(`"Due to reopen" (was "Should be dry") first appeared a median ${r1(median(dryLeads))} h before the real reopening (${dryLeads.length} closures, max ${Math.max(...dryLeads)} h).`);
 console.table(perClosure.sort((a, b) => a.trail.localeCompare(b.trail)));
 if (scheduled.length) { console.log("Scheduled reopenings:"); console.table(scheduled); }
 

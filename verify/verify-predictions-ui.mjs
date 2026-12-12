@@ -96,7 +96,7 @@ console.log("=== estimates present ===");
   check("open trail, rain coming: a closing warning", /^May close /.test(line(d, OPEN)?.textContent || ""), true);
   check("...styled as a warning", line(d, OPEN)?.classList.contains("prediction-close"), true);
   check("trail reopened since the estimate: nothing shown", line(d, REOPENED), null);
-  check("drained but still shut: 'Should be dry'", line(d, OVERDUE)?.textContent, "Should be dry");
+  check("drained but still shut: 'Due to reopen'", line(d, OVERDUE)?.textContent, "Due to reopen");
   check("nothing to say: nothing shown", line(d, PLAIN), null);
   check("scheduled closure: the exact reopening hour, no '~'", /^Reopens \S+ 1 AM$/.test(line(d, SCHEDULED)?.textContent || ""), true);
   check("...and says it is the regular schedule", /regular schedule/.test(line(d, SCHEDULED)?.getAttribute("title") || ""), true);

@@ -249,7 +249,7 @@ console.log("\n=== the prediction log ===");
   check("row shape matches the table's columns",
     got[0], ["a", 123, "weather", "Closed", 500, null, null, 0, 0.4]);
   check("a close warning keeps the status it was made against", got[1].slice(2, 7), ["forecast", "Caution", null, null, 600]);
-  check("'Should be dry' is flagged overdue", got[2][7], 1);
+  check("'Due to reopen' is flagged overdue", got[2][7], 1);
   check("a missing status is NULL, not a guess", got[3][3], null);
 }
 
