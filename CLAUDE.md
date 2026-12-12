@@ -287,61 +287,14 @@ Two gauges 5 km apart differed 4×, which is the point: no single nearby gauge c
 
 ## Backups and restore
 
-Set up 2026-12-12. Before that there was no copy of the archive outside Cloudflare. **What can never be rebuilt** is the reason this exists: `status_events`, `scrape_runs` (Trailforks shows only today's status), `rain_hourly` (MRMS keeps only the newest hour), `forecast_snapshots` and `prediction_log`. `weather_hourly` is re-fetchable for the last 92 days only. `trail_state` rebuilds from `status_events`; every KV value is rewritten by the crons within an hour; code is in git.
+**Everything is in [`BACKUPS.md`](BACKUPS.md)** — schedule, each step of the daily run, how a backup is checked, the key, cost, the restore runbooks, and how to recreate every secret. Read it before touching any `scripts/backup-*` file or restoring anything. The short version:
 
-**Three layers:**
-
-| Layer | What | Covers | Keeps |
-| --- | --- | --- | --- |
-| D1 Time Travel | Cloudflare's built-in point-in-time restore, always on | a bad write or migration | 7 days (free plan), **in place only** |
-| Daily off-site | private repo **`TrevorDean/TrailStatus-backups`**, workflow `backup.yml` at 09:02 UTC → `scripts/backup-d1.js` → gzip → `age` → one release `backup-YYYY-MM-DD` | losing the database or the Cloudflare account | 14 daily, 8 weekly, 12 monthly (`backup-prune.js`) |
-| Weekly local | `scripts/backup-pull.sh` copies the newest release **plus an encrypted `private/`** to the owner's synced Google Drive folder | losing GitHub, or this machine | newest 8 |
-
-**healthchecks.io** expects a ping from every daily run (6 h grace) and emails the owner if one is missed; a failed run also pings `/fail`. `node scripts/check-backups.js` prints the newest backup's age and exits 1 past 30 h — it is the weekly review's first step.
-
-**How a backup is checked before it is kept.** `backup-d1.js` exports twice — the main tables, and the three `alert_*` tables on their own (personal data, deleted from releases after **14 days** by the prune, so an unsubscribe leaves every backup within two weeks — the privacy notes in `index.html` say so). It loads each dump into a scratch SQLite file and compares every table's row count with the **live** database counted up to the dump's own newest key; an append-only table that differs fails the run, so a bad copy never becomes the latest. Four things learned building it:
-- **`wrangler d1 export` blocks every other query while it runs.** Measured 2026-12-12: **~8–10 s** for the main file, ~3 s for alerts; no 5-minute heartbeat was lost. Watch `exportSeconds` in `manifest.json` as the archive grows.
-- **`--table` exports omit the indexes.** `backup-d1.js` appends their `CREATE INDEX IF NOT EXISTS` from the live schema and checks all are present.
-- **Loading the dump needs ONE transaction.** ~400k single-row INSERTs committed one at a time took over ten minutes; wrapped, seconds.
-- **A release's `createdAt` is NOT when it was made** — it is the date of the commit its tag points at, and every backup tags the backups repo's same last commit. `gh release list --limit 1` sorts by it, so "newest" was arbitrary and the first backup read 2.5 h old minutes after it ran. The scripts pick the newest by tag name (`backup-YYYY-MM-DD` sorts by date) and age it by `publishedAt`.
-
-First workflow run 2026-12-12 04:28 UTC: 1 min 13 s end to end, export 10.4 s, drill passed on the GitHub copy.
-
-**The encryption key.** `scripts/backup-recipient.txt` is the **public** key (safe in this repo; it can only encrypt). The private key is `~/.config/trailstatus/backup.key` in WSL **and in the owner's password manager and on paper — without it no backup can be read**. It is a classic X25519 key (`age-keygen -pq=false`): age 1.4's default post-quantum key is not readable by older `age`, including Ubuntu's apt one on the runner.
-
-**The restore drill: `scripts/verify-backup.sh [tag | --dir folder]`.** Decrypts a backup into a scratch SQLite file (never into D1), then: `integrity_check`, row counts, newest keys and indexes against `manifest.json`, and finally runs **`fit-drying-model.js` and `grade-predictions.js` on the restored copy and on the live database and diffs them** — the project's real consumers agreeing is the proof. First run 2026-12-12: all identical. Reads ~0.5M D1 rows, writes none. Yearly, from `private/TODO.md`. The scripts read a restored file through `--db <file.sqlite>` on `query()` in `scripts/build-episodes.js`.
-
-### Restoring
-
-**A bad write, noticed within 7 days** — in place, undoable:
-
-```bash
-npx wrangler d1 time-travel info ntx-history --timestamp=2026-12-12T08:00:00Z   # find the bookmark before the damage
-npx wrangler d1 time-travel restore ntx-history --timestamp=2026-12-12T08:00:00Z # prints a bookmark to undo THIS restore
-```
-
-Everything written after that moment is lost too — note what the crons wrote since (status transitions re-appear on the next tick; weather and rain catch up 48 h / 46 h).
-
-**The database or the account is gone** — from the newest release (or the Drive copy):
-
-1. **Switch the account to Workers Paid for the month.** A full restore is ~650k row writes; the free tier allows 100k a day **account-wide**, so on the free plan it takes a week and blocks the live archive meanwhile (the 2026-09-04 outage).
-2. `npx wrangler d1 create ntx-history`, `npx wrangler kv namespace create TRAIL_CACHE`. Put the new ids in `wrangler.toml` (both envs) **and** `KV_NAMESPACE_ID` in `scripts/update-trail-status.js`.
-3. `age -d -i ~/.config/trailstatus/backup.key ntx-history-*.sql.gz.age | gunzip > restore.sql` — then `npx wrangler d1 execute ntx-history --remote --file restore.sql`. **Do not apply migrations first**: the dump carries every `CREATE TABLE`, its indexes, and `d1_migrations` itself, so later migrations still know where they stand. Same for `alerts-*` if present.
-4. Check it: `scripts/verify-backup.sh` against the new database's counts, or `npm run history -- --remote`.
-5. A new account also means a new `CLOUDFLARE_API_TOKEN` (KV write) in this repo's secrets, a new `CLOUDFLARE_D1_BACKUP_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` in the backups repo, `npx wrangler login`, then `npm run deploy`. KV refills itself within the hour.
-
-### Secrets and config that cannot be backed up — how to recreate each
-
-| Item | Where it lives | What it needs | Notes |
-| --- | --- | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | TrailStatus repo, Actions secret | Account › Workers KV Storage › Edit | the scraper's KV writes |
-| GitHub PAT (fine-grained) | the two cron-job.org status jobs | TrailStatus: Actions read & write | expires ~2027-08-10; rotation in `private/TODO.md` |
-| cron-job.org jobs (2) | cron-job.org account | POST `workflow_dispatch` for batch 1 and 2 | settings in `private/TODO_cron_change.md` |
-| `CLOUDFLARE_D1_BACKUP_TOKEN` | backups repo, Actions secret | Account › D1 › Edit (export requires Edit) | separate from the KV token so each rotates alone |
-| `CLOUDFLARE_ACCOUNT_ID`, `HC_PING_URL` | backups repo, Actions secrets | — | the ping URL is on the healthchecks.io check |
-| `RESEND_API_KEY` | Worker secret, prod and staging | Resend sending key | not set yet (alerts unlaunched) |
-| age private key | WSL + password manager + paper | — | **the only thing that can read the backups** |
-| wrangler login | WSL, OAuth | `npx wrangler login` | — |
+- **Three layers:** D1 Time Travel (7 days, in place); a daily encrypted export at 09:02 UTC to releases in the private repo `TrevorDean/TrailStatus-backups` (14 daily / 8 weekly / 12 monthly); a weekly copy plus an encrypted `private/` to a Google-Drive-synced folder by `scripts/backup-pull.sh`.
+- **A bad copy is never kept:** `backup-d1.js` checks every table against the live database and fails the run on a mismatch. healthchecks.io emails if no run reports in for 30 h.
+- **The proof is the drill:** `scripts/verify-backup.sh` restores into scratch SQLite and diffs `fit-drying-model.js` and `grade-predictions.js` against live. Yearly, and after changing any backup script.
+- **The age private key** (`~/.config/trailstatus/backup.key`, plus password manager and paper) is the only thing that can read a backup. Never print it.
+- **A full restore needs Workers Paid for the month** (~650k writes; the free tier's 100k/day is account-wide). **Do not apply migrations before loading a dump** — it carries `d1_migrations`.
+- `alert_*` data leaves every backup after 14 days; `public/index.html` promises this, so keep `ALERT_KEEP_DAYS` and that wording in step.
 
 ## Email alerts (the only personal data here)
 

@@ -1,7 +1,7 @@
 // Exports the D1 archive (ntx-history) to SQL files and checks the copy against
 // the live database before anyone trusts it. Run daily by the workflow in the
 // private TrevorDean/TrailStatus-backups repo, which then gzips, age-encrypts and
-// uploads what this writes. See "Backups and restore" in CLAUDE.md.
+// uploads what this writes. See BACKUPS.md.
 //
 //   node scripts/backup-d1.js --out <dir>
 //
