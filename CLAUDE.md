@@ -294,6 +294,7 @@ Two gauges 5 km apart differed 4×, which is the point: no single nearby gauge c
 - **The proof is the drill:** `scripts/verify-backup.sh` restores into scratch SQLite and diffs `fit-drying-model.js` and `grade-predictions.js` against live. Yearly, and after changing any backup script.
 - **The age private key** (`~/.config/trailstatus/backup.key`, plus password manager and paper) is the only thing that can read a backup. Never print it.
 - **A full restore needs Workers Paid for the month** (~650k writes; the free tier's 100k/day is account-wide). **Do not apply migrations before loading a dump** — it carries `d1_migrations`.
+- **The D1 READ limit (5M/day, account-wide) blocked the archive on 2026-12-12**, 16:31 UTC to midnight, after a morning of backup testing read ~4.5M on top of the Worker's ~1.1M. Blocked reads stop `recordStatusChanges()` dead (it reads `trail_state` first), leaving a permanent `scrape_runs` hole. **One backup test, drill or refit-and-grade cycle per UTC day**; check `rows_read_24h` in `wrangler d1 info` before anything heavy; iterate on a restored `--db` copy, which reads nothing. Costs per operation are in BACKUPS.md, "The read budget".
 - `alert_*` data leaves every backup after 14 days; `public/index.html` promises this, so keep `ALERT_KEEP_DAYS` and that wording in step.
 
 ## Email alerts (the only personal data here)

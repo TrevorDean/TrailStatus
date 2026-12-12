@@ -130,8 +130,14 @@ export async function recordWeatherHour(env, now = new Date(), fetchImpl = fetch
 // capture what was knowable on a given day, not to mirror the model.
 export async function maybeSnapshotForecast(db, payload, groups, snapshotTs) {
   const dayAgo = snapshotTs - 24 * HOUR;
+  // ONE trail's newest vintage, through the (trail_key, snapshot_ts) primary
+  // key: a few rows read. MAX over the whole table has no index to use, so it
+  // scanned every snapshot ever taken on every hourly run — 161k rows a day on
+  // 2026-12-12, growing by 58 rows a day. Every vintage is written for all
+  // trails at once, so one trail's newest is the table's newest.
   const recent = await db
-    .prepare("SELECT MAX(snapshot_ts) AS s FROM forecast_snapshots")
+    .prepare("SELECT MAX(snapshot_ts) AS s FROM forecast_snapshots WHERE trail_key = ?")
+    .bind(TRAILS[0].key)
     .first();
   if (recent?.s && recent.s > dayAgo) return { skipped: "snapshot is under a day old" };
 

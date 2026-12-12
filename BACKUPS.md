@@ -104,7 +104,7 @@ argument the newest release. It decrypts the backup into a scratch SQLite file
 Steps 3–4 are the real proof: the project's own consumers of the data get the
 same answers from the backup as from the live database. They read the restored
 file through `--db <file.sqlite>`, which `query()` in `scripts/build-episodes.js`
-understands. The drill reads ~0.5M D1 rows and writes none. It must end with
+understands. The drill reads ~0.6M D1 rows and writes none — see the read budget below. It must end with
 `RESTORE DRILL PASSED`. First run 2026-12-12, on the GitHub copy: passed.
 
 ## The weekly local copy
@@ -140,8 +140,45 @@ backup — but `private/` is copied only when this runs.
 
 ## Cost
 
-- **Reads**: two full exports plus the live counts, ~0.9M D1 rows a day at today's
-  size; the free tier allows 5M a day.
+- **Reads**: the live row counts, ~0.45M D1 rows a day at today's
+  size; the free tier allows **5M a day, account-wide, reset at 00:00 UTC**.
+
+### The read budget — this one bit on 2026-12-12
+
+Testing this setup read the account out: **D1 reads were blocked from 16:31 UTC to
+midnight** ("D1 row read requests are temporarily blocked"). Cloudflare had warned at
+91% by 05:00 UTC. `wrangler d1 insights ntx-history --timePeriod 1d --sort-by reads`
+showed where the 5.9M went: ~4.5M from one morning of backup testing (four test
+exports with their live counts, the inventory query, three model fits, two restore
+drills), on top of the Worker's own ~1M a day.
+
+What each thing costs, at the archive's size on 2026-12-12 (it grows):
+
+| What | D1 rows read |
+| --- | --- |
+| The Worker, all crons, a whole day | ~1.1M (~0.85M of it the hourly predictions) |
+| One daily backup (`backup-d1.js`) | ~0.45M — the live row counts; the export itself barely registers |
+| One `fit-drying-model.js --remote` | ~0.4M (all of `weather_hourly` and `rain_hourly`) |
+| One `grade-predictions.js --remote` | ~0.2M |
+| One restore drill (`verify-backup.sh`) | ~0.6M (a fit and a grade on live) |
+
+So a normal day is ~1.6M (about a third); a weekly review day ~2.2M. **Do not run more than one backup test, drill or
+refit-and-grade cycle in the same UTC day**, and check `rows_read_24h` in
+`npx wrangler d1 info ntx-history` first when doing anything heavy. A restored copy
+(`--db file.sqlite` on the fit and grader) costs no D1 reads at all — iterate on that.
+
+While reads are blocked the site itself still works (status, weather and estimates
+are all served from KV), but the archive does not:
+- `recordStatusChanges()` reads `trail_state` first, so **no heartbeat and no
+  transition is written**: a permanent hole in `scrape_runs`, and any change in the
+  window is recorded at the first run after reset, with that run's time. A trail that
+  closed and reopened inside the window is lost.
+- `rain_hourly` misses its MRMS hours; the NBM fill repairs them (up to 46 h back) once
+  reads return, so those hours are `source = 'nbm'`.
+- `weather_hourly` catches up its 48 h on its own. Estimates stay frozen at the last
+  good run.
+
+Workers Paid ($5/month, 25 billion reads) lifts the block at once.
 - **Writes**: none to D1.
 - **Database blocked** ~13 s a day in total (exports block every other query while
   they run). Watch `exportSeconds` in `manifest.json` as the archive grows; no
