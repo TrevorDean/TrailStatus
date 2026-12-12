@@ -10,11 +10,13 @@ const REPO = "TrevorDean/TrailStatus-backups";
 const MAX_AGE_H = 30; // daily at 09:02 UTC, plus GitHub's schedule drift
 
 const gh = (...a) => JSON.parse(execFileSync("gh", [...a, "-R", REPO], { encoding: "utf8" }));
-const list = gh("release", "list", "--limit", "1000", "--json", "tagName,createdAt");
+// publishedAt, not createdAt: a release's createdAt is the date of the commit its
+// tag points at (the backups repo's last commit), not when the backup was made.
+const list = gh("release", "list", "--limit", "1000", "--json", "tagName,publishedAt");
 if (!list.length) { console.log("NO BACKUPS in", REPO); process.exit(1); }
-list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+list.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 const newest = list[0];
-const ageH = (Date.now() - Date.parse(newest.createdAt)) / 3600000;
+const ageH = (Date.now() - Date.parse(newest.publishedAt)) / 3600000;
 const { assets } = gh("release", "view", newest.tagName, "--json", "assets");
 const mb = (b) => (b / 1e6).toFixed(1) + " MB";
 

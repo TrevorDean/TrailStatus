@@ -33,7 +33,7 @@ if [ "${1:-}" = "--dir" ]; then
   # A copy already on disk — e.g. the Google Drive one, if GitHub is gone.
   tag="$2"; cp "$2"/*.age "$2"/manifest.json "$work"/
 else
-  tag="${1:-$(gh release list -R "$REPO" --limit 1 --json tagName -q '.[0].tagName')}"
+  tag="${1:-$(gh release list -R "$REPO" --limit 1000 --json tagName -q '[.[].tagName | select(startswith("backup-"))] | sort | last')}"
   gh release download "$tag" -R "$REPO" -D "$work"
 fi
 echo "== Restoring $tag"

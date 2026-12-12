@@ -15,7 +15,7 @@ KEEP=8
 : "${BACKUP_DEST:?set BACKUP_DEST to the synced folder}"
 cd "$(dirname "$0")/.."
 
-tag=$(gh release list -R "$REPO" --limit 1 --json tagName -q '.[0].tagName')
+tag=$(gh release list -R "$REPO" --limit 1000 --json tagName -q '[.[].tagName | select(startswith("backup-"))] | sort | last')
 dest="$BACKUP_DEST/$tag"
 mkdir -p "$dest"
 gh release download "$tag" -R "$REPO" -D "$dest" --skip-existing
