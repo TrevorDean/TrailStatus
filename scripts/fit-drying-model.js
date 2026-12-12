@@ -7,6 +7,7 @@
 //   node scripts/fit-drying-model.js --from a.json     # fit a saved loadArchive() dump
 //   node scripts/fit-drying-model.js --db restored.sqlite  # fit a restored backup (scripts/verify-backup.sh)
 //   ... --write --close 0.206                          # override the fitted close line
+//   ... --window 5-23                                  # override the learned steward window (local hours)
 //
 // Two drying variants are fitted side by side — ET0 and average temperature —
 // and the one with the lower LEAVE-ONE-TRAIL-OUT error wins. That error is the
@@ -399,8 +400,21 @@ function practiceClosing(trails, records, close, starts) {
     return rowCache.get(id);
   };
 
-  const reopenWindow = learnWindow(eps);
-  console.log(`steward reopen window (local): ${reopenWindow.from}:00 – ${reopenWindow.to}:00\n`);
+  // --window <from>-<to> overrides the learned window, local hours, `to`
+  // exclusive (e.g. 5-23 = 5:00 AM up to 11:00 PM). The window only decides where
+  // a prediction is PLACED, not which reopen times count, so compare both with
+  // the practice test below before shipping an override.
+  const reopenWindowFitted = learnWindow(eps);
+  const winIdx = process.argv.indexOf("--window");
+  let reopenWindow = reopenWindowFitted;
+  if (winIdx > 0) {
+    const m = /^(\d{1,2})-(\d{1,2})$/.exec(process.argv[winIdx + 1] || "");
+    const from = m && +m[1], to = m && +m[2];
+    if (!m || from < 0 || to > 24 || from >= to) throw new Error(`--window needs <from>-<to> local hours, e.g. 5-23; got ${process.argv[winIdx + 1]}`);
+    reopenWindow = { from, to };
+  }
+  console.log(`steward reopen window (local): ${reopenWindow.from}:00 – ${reopenWindow.to}:00` +
+    (reopenWindow === reopenWindowFitted ? "" : `  (OVERRIDDEN by --window; learned ${reopenWindowFitted.from}:00 – ${reopenWindowFitted.to}:00)`) + "\n");
 
   const fits = [fitVariant(eps, rowsFor, "et0", null, reopenWindow)];
   for (const tBase of [40, 50, 60]) fits.push(fitVariant(eps, rowsFor, "temp", tBase, reopenWindow));
@@ -530,6 +544,7 @@ function practiceClosing(trails, records, close, starts) {
     trailClose: adoptClose ? closing.lines : {},
     neverCloses: never.map((n) => n.key).sort(),
     reopenWindow,
+    reopenWindowFitted,
     bandHours: band,
     // What the practice test said, so the choice is on the record.
     practiceTest: {
