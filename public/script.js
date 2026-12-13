@@ -579,7 +579,7 @@ function formatUpdated(updated) {
 // The buckets themselves live in status-buckets.js so the archive tooling and
 // the reopening alerts cannot draw this line differently than the page does.
 // ---- Drying-model estimates (see predictions.js / drying-model.js) ----
-// "Thu PM", "today AM", "tomorrow eve" — coarse on purpose: the model is good
+// "Thu afternoon", "today morning", "tomorrow evening" — coarse on purpose: the model is good
 // to about a day, so a minute would claim a precision it does not have.
 function dayName(ts, long) {
   const d = new Date(ts * 1000);
@@ -597,7 +597,10 @@ function dayPart(ts, long) {
   const tz = "America/Chicago";
   const day = dayName(ts, long);
   const hour = Number(d.toLocaleString("en-US", { timeZone: tz, hour: "2-digit", hour12: false })) % 24;
-  const part = hour < 12 ? (long ? "morning" : "AM") : hour < 17 ? (long ? "afternoon" : "PM") : (long ? "evening" : "eve");
+  // Whole words in both forms (2026-12-13): the short form used to be AM / PM /
+  // eve, and "PM" (noon to 5) beside "eve" (5 to midnight) read as two wordings
+  // of one time. Only the day name shortens ("Thu" vs "Thursday").
+  const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
   return `${day} ${part}`;
 }
 

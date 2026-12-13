@@ -1,5 +1,5 @@
 // Verifies the drying-model estimates in the page: the second line in the
-// Updated cell ("Reopen ~Thu PM", "May close today eve") and the popup's
+// Updated cell ("Reopen ~Thu afternoon", "May close today evening") and the popup's
 // Estimate row. An estimate shows only while the live status agrees with it,
 // adds no grid cell, and a failed /api/predictions renders nothing at all.
 //
@@ -95,6 +95,9 @@ console.log("=== estimates present ===");
   check("...with the error band in its title", /±47 h/.test(line(d, CLOSED)?.getAttribute("title") || ""), true);
   check("open trail, rain coming: a closing warning", /^May close /.test(line(d, OPEN)?.textContent || ""), true);
   check("...styled as a warning", line(d, OPEN)?.classList.contains("prediction-close"), true);
+  // Whole words, never "PM" beside "eve" (2026-12-13).
+  check("list estimates name the part of the day in full",
+    [CLOSED, OPEN].every((k) => / (morning|afternoon|evening)$/.test(line(d, k)?.textContent || "")), true);
   check("trail reopened since the estimate: nothing shown", line(d, REOPENED), null);
   check("drained but still shut: 'Due to reopen'", line(d, OVERDUE)?.textContent, "Due to reopen");
   check("nothing to say: nothing shown", line(d, PLAIN), null);
