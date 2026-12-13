@@ -191,7 +191,7 @@ Two gauges 5 km apart differed 4×, which is the point: no single nearby gauge c
    - **The two archives failed differently, and that is a design lesson.** `recordWeatherHour()` guards on `MAX(hour_ts)` and re-derives its catch-up window, so a rejected write is retried and every hour of 2026-09-04 is present. The status heartbeat is fire-and-forget — one row per run, no retry — so **every rejected run is a permanent hole in `scrape_runs`**. No `status_events` were lost only because no trail happened to change status. An idempotent writer survives a quota outage; a fire-and-forget one does not.
    - **The Cloudflare dashboard will not show you this.** Its analytics count writes through the **Workers binding**; the quota also counts **REST-API** writes, which is what `wrangler d1 execute` makes. The dashboard read 7k rows for the week while the quota was 2.7× blown. **`wrangler d1 info` (`rows_written_24h`) is the number that tells the truth** — it read 272,278 and was correct.
 
-   Steady-state operation is nowhere near the limit: ~3,200 writes/day, about **3%**. Only backfills are dangerous. To diagnose a repeat, `npx wrangler tail ntx` shows the scheduled runs and the D1 error verbatim; `wrangler dev --remote --test-scheduled` reproduces the production path exactly, against the real bindings.
+   Steady-state operation is nowhere near the limit: ~5,000 writes/day, about **5%** (all the daily quotas are in "Cloudflare free-plan limits" below). Only backfills are dangerous. To diagnose a repeat, `npx wrangler tail ntx` shows the scheduled runs and the D1 error verbatim; `wrangler dev --remote --test-scheduled` reproduces the production path exactly, against the real bindings.
 
    **Two chunk sizes, two unrelated limits — do not copy one to the other.** `weather-history.js` binds parameters, and **D1 caps bound parameters per statement at 100**, not rows: 12 columns means 8 rows per INSERT, derived from `COLUMNS.length` rather than hardcoded so adding a column narrows it automatically. Hardcoding 40 there failed at runtime with "too many SQL variables" and was invisible until the cron actually ran. `backfill-weather.js` writes SQL *literals* to a file instead, so its limit is request size, not parameters.
 
@@ -296,6 +296,64 @@ Two gauges 5 km apart differed 4×, which is the point: no single nearby gauge c
 - **A full restore needs Workers Paid for the month** (~650k writes; the free tier's 100k/day is account-wide). **Do not apply migrations before loading a dump** — it carries `d1_migrations`.
 - **The D1 READ limit (5M/day, account-wide) blocked the archive on 2026-12-12**, 16:31 UTC to midnight, after a morning of backup testing read ~4.5M on top of the Worker's ~1.1M. Blocked reads stop `recordStatusChanges()` dead (it reads `trail_state` first), leaving a permanent `scrape_runs` hole. **One backup test, drill or refit-and-grade cycle per UTC day**; check `rows_read_24h` in `wrangler d1 info` before anything heavy; iterate on a restored `--db` copy, which reads nothing. Costs per operation are in BACKUPS.md, "The read budget".
 - `alert_*` data leaves every backup after 14 days; `public/index.html` promises this, so keep `ALERT_KEEP_DAYS` and that wording in step.
+
+## Cloudflare free-plan limits — read before anything heavy
+
+The account is on **Workers Free**. These limits have taken the site's archive down
+twice: D1 **writes** on 2026-09-04 (a backfill, 17 h) and D1 **reads** on 2026-12-12
+(a morning of backup testing, 16:31 UTC to midnight). Sources:
+[Workers](https://developers.cloudflare.com/workers/platform/limits/),
+[D1](https://developers.cloudflare.com/d1/platform/limits/) and
+[KV](https://developers.cloudflare.com/kv/platform/limits/) limits, plus the D1 and KV
+pricing pages for the daily quotas (checked 2026-12-12; re-check if they look stale).
+
+**Daily quotas are account-wide and reset at 00:00 UTC (6 or 7 PM Central).** Going
+over one blocks that operation for **everything on the account** — the Worker's crons
+included — until the reset, however small the next request. That is the dangerous
+kind: a manual job run from a laptop takes the live archive down hours later.
+
+| Daily quota (Free) | Limit | This project, normal day | What breaks when it runs out |
+| --- | --- | --- | --- |
+| **D1 rows read** | **5,000,000** | ~1.6M (Worker ~1.1M, daily backup ~0.45M); ~2.2M on a weekly-review day | Every D1 query fails. `recordStatusChanges()` reads `trail_state` first, so status history stops (a permanent `scrape_runs` hole); predictions freeze |
+| **D1 rows written** | **100,000** | ~5,000 (an index entry counts as a write; a storm adds a few hundred) | Every D1 write fails: same archive outage |
+| **KV writes** | **1,000** | ~340 (statuses 288 from the GitHub scraper, forecast 24, predictions 24) | Status, forecast and prediction updates fail; the site shows stale data |
+| KV reads | 100,000 | ~900 + ~4 per page view | `/api/*` fails; the page shows no statuses |
+| Worker requests | 100,000 | ~3 per page view (`/api/status`, `/api/weather`, `/api/predictions`); static files are free | Error 1027 on the API routes |
+
+| Per-run / size limit (Free) | Limit | Note |
+| --- | --- | --- |
+| CPU per invocation, HTTP **and cron** | 10 ms | Network and D1 waiting does not count. Over → Error 1102, that run is killed |
+| Subrequests per invocation | 50 | Each `fetch()` (Open-Meteo, MRMS) counts |
+| D1 queries per invocation | 50 | A `db.batch()` counts as one |
+| D1 bound parameters per query | 100 | `rain_hourly`'s IN list uses 59 |
+| D1 database size | **500 MB** | 68 MB on 2026-12-12, growing ~0.5 MB/day (half of it `forecast_snapshots`) |
+| D1 Time Travel | 7 days | Paid: 30 |
+| Cron triggers per account | 5 | 1 used (staging has `crons = []`) |
+| KV writes to one key | 1 per second | |
+
+**Rules for heavy work** (a refit, a grade, a backup test, a restore drill, a backfill,
+any ad-hoc `wrangler d1 execute` over a big table):
+
+1. **Check first:** `npx wrangler d1 info ntx-history` → `rows_read_24h` and
+   `rows_written_24h`. These are the real quota numbers; the dashboard undercounts
+   (it misses REST-API traffic, i.e. everything `wrangler` does).
+2. **One heavy job per UTC day.** Costs: refit ~0.4M reads, grade ~0.2M, restore drill
+   ~0.6M, daily backup ~0.45M (BACKUPS.md, "The read budget"). A day that already
+   includes the 09:02 UTC backup has room for about one more.
+3. **Iterate on a restored copy, not on D1.** Download the newest backup and load it into
+   local SQLite (as `scripts/verify-backup.sh` does), then pass `--db <file>` to
+   `fit-drying-model.js` / `grade-predictions.js`. That costs **zero** D1 reads, so
+   repeated test runs are free. Use `--remote` only for the one real run.
+4. **Never scan a growing table on a schedule.** Every query that runs from a cron must
+   use a primary key or an index; an unindexed `MAX()` or `COUNT(*)` grows by the day
+   (`forecast_snapshots` cost 161k reads a day before it was fixed).
+5. **Large writes are refused by the script, not by memory**: `backfill-weather.js`
+   computes its write cost and stops over ~28 days unless `--force`.
+
+**Workers Paid ($5/month)** lifts every daily quota above (25 billion D1 reads and 50M
+writes a month, unlimited KV, no request cap), raises a database to 10 GB, CPU to 30 s
+and subrequests to 10,000. It can be switched on the same day to end a block, and is
+required for a full restore (BACKUPS.md).
 
 ## Email alerts (the only personal data here)
 
