@@ -15,8 +15,7 @@ import {
   ARCHIVE_VARS,
   archiveRequestUrl,
   groupByLocation,
-  shapeArchiveResponse,
-  shapeForecastSnapshot
+  shapeArchiveResponse
 } from "./public/weather.js";
 
 // The cron fires every 5 minutes because the STATUS diff wants that cadence.
@@ -86,6 +85,12 @@ function insertStatements(db, rows) {
   return statements;
 }
 
+// shapeArchiveResponse() emits rows location by location, so this key's rows
+// are the last to be written.
+export function lastWrittenKey(groups) {
+  return groups[groups.length - 1].keys.at(-1);
+}
+
 export async function writeArchiveRows(db, rows) {
   const statements = insertStatements(db, rows);
   for (let i = 0; i < statements.length; i += STATEMENTS_PER_BATCH) {
@@ -100,11 +105,21 @@ export async function recordWeatherHour(env, now = new Date(), fetchImpl = fetch
   const db = env.TRAIL_HISTORY;
   const hourTs = currentHourTs(now);
 
-  const latest = await db.prepare("SELECT MAX(hour_ts) AS h FROM weather_hourly").first();
+  // ONE trail's newest hour, through the (trail_key, hour_ts) primary key — a
+  // few rows read, where MAX over the whole table needed idx_weather_hour, an
+  // index that cost a write per row (about 1,400 a day) to serve this one query
+  // and dropped by migrations/0006. The trail is the one written LAST: rows go
+  // in location by location, so a catch-up that dies between batches leaves the
+  // early trails ahead, and probing the last one makes the next tick redo the
+  // gap instead of skipping it.
+  const groups = groupByLocation(TRAILS);
+  const latest = await db
+    .prepare("SELECT MAX(hour_ts) AS h FROM weather_hourly WHERE trail_key = ?")
+    .bind(lastWrittenKey(groups))
+    .first();
   const floor = catchupFloor(latest?.h ?? null, hourTs);
   if (floor > hourTs) return { skipped: "hour already recorded", hourTs };
 
-  const groups = groupByLocation(TRAILS);
   // past_days 2 rather than 1: the response is trimmed to `floor` below anyway,
   // and asking for the extra day is free, so an outage that outlasts a single
   // day still heals itself instead of leaving a permanent hole.
@@ -121,36 +136,8 @@ export async function recordWeatherHour(env, now = new Date(), fetchImpl = fetch
   if (rows.length === 0) return { skipped: "no new hours", hourTs };
 
   const written = await writeArchiveRows(db, rows);
-  const snapshot = await maybeSnapshotForecast(db, payload, groups, hourTs);
-  return { hourTs, written, hours: written / TRAILS.length, snapshot };
+  return { hourTs, written, hours: written / TRAILS.length };
 }
 
-// One vintage per day is enough to backtest against — the forecast is refreshed
-// hourly, but consecutive hours of it are near-duplicates and the point is to
-// capture what was knowable on a given day, not to mirror the model.
-export async function maybeSnapshotForecast(db, payload, groups, snapshotTs) {
-  const dayAgo = snapshotTs - 24 * HOUR;
-  // ONE trail's newest vintage, through the (trail_key, snapshot_ts) primary
-  // key: a few rows read. MAX over the whole table has no index to use, so it
-  // scanned every snapshot ever taken on every hourly run — 161k rows a day on
-  // 2026-12-12, growing by 58 rows a day. Every vintage is written for all
-  // trails at once, so one trail's newest is the table's newest.
-  const recent = await db
-    .prepare("SELECT MAX(snapshot_ts) AS s FROM forecast_snapshots WHERE trail_key = ?")
-    .bind(TRAILS[0].key)
-    .first();
-  if (recent?.s && recent.s > dayAgo) return { skipped: "snapshot is under a day old" };
-
-  const rows = shapeForecastSnapshot(payload, groups, snapshotTs);
-  const statements = rows.map((r) =>
-    db.prepare(
-      `INSERT OR REPLACE INTO forecast_snapshots
-       (trail_key, snapshot_ts, horizon_ts, times_json, precip_json, temp_json, et0_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`
-    ).bind(...r)
-  );
-  for (let i = 0; i < statements.length; i += STATEMENTS_PER_BATCH) {
-    await db.batch(statements.slice(i, i + STATEMENTS_PER_BATCH));
-  }
-  return { written: rows.length };
-}
+// Forecast snapshots are no longer taken here: see shapeForecastSnapshot() in
+// public/weather.js and maybeSnapshotForecast() in predictions.js.

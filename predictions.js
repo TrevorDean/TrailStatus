@@ -19,7 +19,7 @@
 
 import { TRAILS } from "./public/trails.js";
 import { DRYING_PARAMS } from "./public/drying-params.js";
-import { fetchPredictionForecast } from "./public/weather.js";
+import { fetchPredictionPayload, shapePredictionForecast, shapeForecastSnapshot } from "./public/weather.js";
 import { isClosedStatus, isRideableStatus } from "./public/status-buckets.js";
 import { classifyClosure, eventTime, mergeRain, scheduledReopen, pastSchedule, inScheduledClosure } from "./closure-classify.js";
 import { simulate, predictReopen, predictClose, wasWetted, levelAt, snapToWindow, trailClose, wetUntil } from "./drying-model.js";
@@ -167,18 +167,23 @@ export async function recordPredictions(env, now = Date.now() / 1000) {
   // and flat from here on rather than rising by 1,400 a day. 58 keys + 1 is 59
   // bound parameters; D1 caps a statement at 100, so past ~99 trails this needs
   // splitting.
+  // weather_hourly is read the same way since idx_weather_hour was dropped
+  // (migrations/0006): a bare `hour_ts >= ?` there would now scan the whole
+  // table, ~6M rows a day.
   const allKeys = TRAILS.map((t) => t.key);
-  const [weather, rain, weatherOld, rainOld, forecast] = await Promise.all([
-    db.prepare("SELECT trail_key, hour_ts, precip_in, et0_in, soil_moist_0_1 FROM weather_hourly WHERE hour_ts >= ?").bind(since).all(),
-    db.prepare(`SELECT trail_key, hour_ts, rain_in, source FROM rain_hourly WHERE trail_key IN (${allKeys.map(() => "?").join(",")}) AND hour_ts >= ?`).bind(...allKeys, since).all(),
+  const allIn = allKeys.map(() => "?").join(",");
+  const [weather, rain, weatherOld, rainOld, fetched] = await Promise.all([
+    db.prepare(`SELECT trail_key, hour_ts, precip_in, et0_in, soil_moist_0_1 FROM weather_hourly WHERE trail_key IN (${allIn}) AND hour_ts >= ?`).bind(...allKeys, since).all(),
+    db.prepare(`SELECT trail_key, hour_ts, rain_in, source FROM rain_hourly WHERE trail_key IN (${allIn}) AND hour_ts >= ?`).bind(...allKeys, since).all(),
     olderKeys.length
       ? db.prepare(`SELECT trail_key, hour_ts, precip_in, et0_in, soil_moist_0_1 FROM weather_hourly WHERE trail_key IN (${inKeys}) AND hour_ts >= ? AND hour_ts < ?`).bind(...olderKeys, olderSince, since).all()
       : { results: [] },
     olderKeys.length
       ? db.prepare(`SELECT trail_key, hour_ts, rain_in, source FROM rain_hourly WHERE trail_key IN (${inKeys}) AND hour_ts >= ? AND hour_ts < ?`).bind(...olderKeys, olderSince, since).all()
       : { results: [] },
-    fetchPredictionForecast()
+    fetchPredictionPayload()
   ]);
+  const forecast = shapePredictionForecast(fetched.payload, fetched.groups);
 
   const rows = mergeRain(
     [...(weatherOld.results || []), ...(weather.results || [])],
@@ -210,7 +215,48 @@ export async function recordPredictions(env, now = Date.now() / 1000) {
   } catch (error) {
     console.error(`prediction log failed: ${error.message}`);
   }
-  return { written: Object.keys(predictions).length, logged };
+  // Last, and swallowing its own failure, for the same reason.
+  let snapshot;
+  try {
+    snapshot = await maybeSnapshotForecast(db, fetched.payload, fetched.groups, now);
+  } catch (error) {
+    console.error(`forecast snapshot failed: ${error.message}`);
+    snapshot = { failed: error.message };
+  }
+  return { written: Object.keys(predictions).length, logged, snapshot };
+}
+
+// One forecast snapshot a day, taken by the first run at or after 12:00 UTC (6
+// or 7 AM Central, the forecast a rider checks before going out). A fixed hour
+// rather than "24 h after the last one", which drifts later every day by however
+// late each hourly run lands. Pure: returns the UTC time the current day's
+// snapshot is due, and whether the newest stored one already covers it.
+export const SNAPSHOT_UTC_HOUR = 12;
+export function snapshotDue(newestTs, now) {
+  let due = Math.floor(now / 86400) * 86400 + SNAPSHOT_UTC_HOUR * HOUR;
+  if (now < due) due -= 86400;
+  return newestTs == null || newestTs < due;
+}
+
+async function maybeSnapshotForecast(db, payload, groups, now) {
+  // ONE trail's newest snapshot, through the (trail_key, snapshot_ts) primary
+  // key — a few rows read. MAX over the whole table has no index to use and
+  // cost 161k reads a day before 2026-12-12. Every snapshot is written for all
+  // trails in one batch, so one trail's newest is the table's newest.
+  const recent = await db
+    .prepare("SELECT MAX(snapshot_ts) AS s FROM forecast_snapshots WHERE trail_key = ?")
+    .bind(TRAILS[0].key)
+    .first();
+  if (!snapshotDue(recent?.s ?? null, now)) return { skipped: "taken today" };
+
+  const snapshotTs = Math.floor(now);
+  const rows = shapeForecastSnapshot(payload, groups, snapshotTs, Math.floor(now / HOUR) * HOUR);
+  // One db.batch(), one implicit transaction: a snapshot lands for every trail
+  // or for none, which is what lets the guard above read a single trail.
+  await db.batch(rows.map((r) => db.prepare(
+    "INSERT OR REPLACE INTO forecast_snapshots (trail_key, snapshot_ts, horizon_ts, precip_json, pop_json, et0_json) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(...r)));
+  return { written: rows.length, hours: JSON.parse(rows[0][3]).length };
 }
 
 // The prediction_log rows for one run (migrations/0005_prediction_log.sql):

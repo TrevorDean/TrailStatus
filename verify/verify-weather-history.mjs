@@ -74,12 +74,52 @@ console.log("\n=== response shaping ===");
 
 console.log("\n=== forecast vintages ===");
 {
-  const rows = shapeForecastSnapshot([{ hourly: hourly(0) }, { hourly: hourly(0) }], groups, 9999);
+  // The prediction request's shape: rain, chance of rain, ET0, from local midnight.
+  const fc = (pops) => ({ hourly: {
+    time: [0, 3600, 7200, 10800],
+    precipitation: [0.1, 0.2, null, 0.4],
+    precipitation_probability: pops,
+    et0_fao_evapotranspiration: [0.001, 0.002, 0.003, 0.004]
+  } });
+  const rows = shapeForecastSnapshot([fc([10, 20, 30, 40]), fc([50, 60, 70, 80])], groups, 7300, 7200);
   check("one row per trail", rows.length, TRAILS.length);
-  check("carries the snapshot time", rows[0][1], 9999);
-  check("horizon is the first hour covered", rows[0][2], 1000);
-  check("arrays are stored as JSON text", typeof rows[0][3], "string");
-  check("and round-trip", JSON.parse(rows[0][3]), [1000, 4600]);
+  check("row is [key, snapshot_ts, horizon_ts, precip, pop, et0]", rows[0].length, 6);
+  check("carries the snapshot time", rows[0][1], 7300);
+  check("past hours are dropped: horizon is the first hour at or after fromTs", rows[0][2], 7200);
+  check("rain is RAW, not weighted by its chance, and a null stays null", JSON.parse(rows[0][3]), [null, 0.4]);
+  check("chance of rain is kept alongside it", JSON.parse(rows[0][4]), [30, 40]);
+  check("ET0 is sliced to the same hours", JSON.parse(rows[0][5]), [0.003, 0.004]);
+  check("co-located trailheads share a location's forecast", rows[1].slice(2), rows[0].slice(2));
+  check("a separate location gets its own", JSON.parse(rows[2][4]), [70, 80]);
+
+  let threw = false;
+  const gap = fc([1, 2, 3, 4]);
+  gap.hourly.time = [0, 3600, 10800, 14400];
+  try { shapeForecastSnapshot([gap, gap], groups, 0, 0); } catch { threw = true; }
+  check("a gap in the hours throws rather than shifting values onto the wrong hour", threw, true);
+}
+
+console.log("\n=== snapshot timing (predictions.js) ===");
+{
+  const { snapshotDue } = await import("../predictions.js");
+  const at = (iso) => Date.parse(iso) / 1000;
+  check("an empty table is due", snapshotDue(null, at("2026-12-13T01:00:00Z")), true);
+  check("yesterday's 12:00 UTC snapshot still covers 01:00 UTC today",
+    snapshotDue(at("2026-12-12T12:05:00Z"), at("2026-12-13T01:00:00Z")), false);
+  check("...and is due again from 12:00 UTC",
+    snapshotDue(at("2026-12-12T12:05:00Z"), at("2026-12-13T12:00:00Z")), true);
+  check("one taken today is not retaken",
+    snapshotDue(at("2026-12-13T12:03:00Z"), at("2026-12-13T23:59:00Z")), false);
+  check("a snapshot from before 12:00 UTC does not count for the day",
+    snapshotDue(at("2026-12-13T01:00:00Z"), at("2026-12-13T13:00:00Z")), true);
+}
+
+console.log("\n=== weather_hourly probe (no hour index) ===");
+{
+  const { lastWrittenKey } = await import("../weather-history.js");
+  const rows = shapeArchiveResponse([{ hourly: hourly(0) }, { hourly: hourly(500) }], groups);
+  check("the probed trail is the one whose rows are written last",
+    lastWrittenKey(groups), rows[rows.length - 1][0]);
 }
 
 console.log("\n=== catch-up arithmetic ===");

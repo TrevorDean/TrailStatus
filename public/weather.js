@@ -159,11 +159,68 @@ export function shapePredictionForecast(payload, groups) {
   return out;
 }
 
-export async function fetchPredictionForecast(trails = TRAILS, fetchImpl = fetch) {
+// The raw response as well as the groups, because predictions.js both shapes it
+// for the model and, once a day, keeps it unweighted as a forecast snapshot.
+export async function fetchPredictionPayload(trails = TRAILS, fetchImpl = fetch) {
   const groups = groupByLocation(trails);
   const response = await fetchImpl(predictionForecastUrl(groups));
   if (!response.ok) throw new Error(`Open-Meteo returned ${response.status}`);
-  return shapePredictionForecast(await response.json(), groups);
+  return { groups, payload: await response.json() };
+}
+
+export async function fetchPredictionForecast(trails = TRAILS, fetchImpl = fetch) {
+  const { groups, payload } = await fetchPredictionPayload(trails, fetchImpl);
+  return shapePredictionForecast(payload, groups);
+}
+
+// The forecast the predictor actually had, kept one row per trail per snapshot
+// (migrations/0006_forecast_snapshots_v2.sql).
+//
+// This is the ONLY thing here that cannot be recovered later. past_days returns
+// the model's after-the-fact analysis, never the forecast that was actually on
+// screen at the time, so without these a backtest of "what would we have
+// predicted on Tuesday" is quietly scored with hindsight it never had.
+//
+// It is taken from the PREDICTION request — seven days of rain, chance of rain
+// and ET0 — not the archive request. Until 2026-12-13 it was cut from the
+// archive's past_days=2 response at about 9 PM Central, which held 1-2 hours of
+// forecast in 72, and no chance of rain at all, so it could not replay what the
+// predictor saw. Rain is stored RAW, not probability-weighted: the weighting is a
+// modelling choice a backtest may want to change, and it can be redone from these
+// two arrays, never undone from their product.
+//
+// Hours before `fromTs` (the forecast starts at local midnight) are dropped —
+// they are already past. The hours are consecutive, so only the first is stored:
+// hour i is horizon_ts + i * 3600, each the END of its hour like weather_hourly's.
+// A gap would silently shift every later value onto the wrong hour, so it throws.
+export function shapeForecastSnapshot(payload, groups, snapshotTs, fromTs = snapshotTs) {
+  const entries = Array.isArray(payload) ? payload : [payload];
+  if (entries.length !== groups.length) {
+    throw new Error(`Open-Meteo returned ${entries.length} locations for ${groups.length} requested`);
+  }
+  const rows = [];
+  entries.forEach((entry, i) => {
+    const hourly = entry?.hourly;
+    if (!hourly?.time?.length) throw new Error(`Open-Meteo returned no hourly block for location ${i}`);
+    const first = hourly.time.findIndex((t) => Number(t) >= fromTs);
+    if (first < 0) throw new Error(`Open-Meteo forecast for location ${i} ends before ${fromTs}`);
+    const times = hourly.time.slice(first).map(Number);
+    times.forEach((t, h) => {
+      if (h && t - times[h - 1] !== 3600) throw new Error(`Open-Meteo forecast for location ${i} skips from ${times[h - 1]} to ${t}`);
+    });
+    const pick = (v) => JSON.stringify((hourly[v] || []).slice(first, first + times.length).map((n) => (n == null ? null : Number(n))));
+    for (const key of groups[i].keys) {
+      rows.push([
+        key,
+        snapshotTs,
+        times[0],
+        pick("precipitation"),
+        pick("precipitation_probability"),
+        pick("et0_fao_evapotranspiration")
+      ]);
+    }
+  });
+  return rows;
 }
 
 // ---------------------------------------------------------------------------
@@ -266,33 +323,4 @@ export async function fetchArchiveWeather(trails = TRAILS, options = {}, fetchIm
   const response = await fetchImpl(archiveRequestUrl(groups, options));
   if (!response.ok) throw new Error(`Open-Meteo returned ${response.status}`);
   return shapeArchiveResponse(await response.json(), groups);
-}
-
-// The forward forecast, kept as one row per trail per snapshot.
-//
-// This is the ONLY thing here that cannot be recovered later. past_days returns
-// the model's after-the-fact analysis, never the forecast that was actually on
-// screen at the time, so without these a backtest of "what would we have
-// predicted on Tuesday" is quietly scored with hindsight it never had.
-export function shapeForecastSnapshot(payload, groups, snapshotTs) {
-  const entries = Array.isArray(payload) ? payload : [payload];
-  const rows = [];
-  entries.forEach((entry, i) => {
-    const hourly = entry?.hourly;
-    if (!hourly?.time?.length) throw new Error(`Open-Meteo returned no hourly block for location ${i}`);
-    const times = hourly.time.map(Number);
-    const pick = (v) => JSON.stringify((hourly[v] || []).map((n) => (n == null ? null : Number(n))));
-    for (const key of groups[i].keys) {
-      rows.push([
-        key,
-        snapshotTs,
-        times[0],
-        JSON.stringify(times),
-        pick("precipitation"),
-        pick("temperature_2m"),
-        pick("et0_fao_evapotranspiration")
-      ]);
-    }
-  });
-  return rows;
 }

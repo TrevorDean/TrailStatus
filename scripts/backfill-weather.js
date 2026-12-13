@@ -67,8 +67,11 @@ const ROWS_PER_FILE = 20000;
 const ROWS_PER_STATEMENT = 40;
 
 // D1 free tier. WRITES_PER_ROW is the index amplification described above; the
-// safety margin leaves room for the hourly cron, which needs ~3,200 writes a day
+// safety margin leaves room for the hourly cron, which needs ~3,500 writes a day
 // and must not be starved by a backfill that spent the budget to the last row.
+// idx_weather_hour was dropped on 2026-12-13 (migrations/0006), so a fresh row
+// should now cost one write; 2 is kept on purpose, unmeasured, because a
+// backfill mostly REPLACES existing rows and a replace may cost a delete too.
 const FREE_TIER_DAILY_WRITES = 100000;
 const WRITES_PER_ROW = 2;
 const SAFETY = 0.8;
