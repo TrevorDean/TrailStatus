@@ -613,7 +613,9 @@ function predictionInfo(trail) {
   if (!p) return null;
   const bucket = statusBucket(statuses[trail.key]?.status || "");
   const band = predictions.bandHours ? `typically within ±${predictions.bandHours} h` : "a rough estimate";
-  const basis = `Estimated from radar rain and evaporation (${band}). Trail stewards make the call.`;
+  // "Based on", not "Estimated from": the popup already labels this text
+  // "Estimate:", and it read "Estimate: Estimated reopening... Estimated from..."
+  const basis = `Based on radar rain and evaporation (${band}). Trail stewards make the call.`;
   // A standing schedule is a calendar fact, not an estimate, so it gets the hour.
   if (bucket === "closed" && p.basis === "scheduled" && p.reopenAt) {
     const at = new Date(p.reopenAt * 1000).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric" });
@@ -628,7 +630,7 @@ function predictionInfo(trail) {
   // "Estimated to reopen", not a bare "Reopen" (2026-12-13): beside the exact
   // "Reopens Tue 1 AM" of a scheduled closure, the bare form read as a fact.
   if (bucket === "closed" && p.reopenAt) {
-    return { kind: "reopen", short: `Estimated to reopen ~${dayPart(p.reopenAt)}`, long: `Estimated reopening ${dayPart(p.reopenAt, true)}. ${basis}` };
+    return { kind: "reopen", short: `Estimated to reopen ~${dayPart(p.reopenAt)}`, long: `Reopening around ${dayPart(p.reopenAt, true)}. ${basis}` };
   }
   if (bucket === "closed" && p.reopenAfter) {
     return { kind: "reopen", short: `Estimated to reopen after ${dayPart(p.reopenAfter).split(" ")[0]}`, long: `Not expected to dry out before ${dayPart(p.reopenAfter, true)}. ${basis}` };
@@ -642,7 +644,7 @@ function predictionInfo(trail) {
     return {
       kind: "muddy",
       short: `Likely muddy${until}`,
-      long: `This trail's steward doesn't post rain closures, so it stays Open even when wet. It got heavy rain recently and is probably muddy${untilLong}. Riding wet trails damages them, so use your best judgement. Estimated from radar rain and evaporation (${band}).`
+      long: `This trail's steward doesn't post rain closures, so it stays Open even when wet. It got heavy rain recently and is probably muddy${untilLong}. Riding wet trails damages them, so use your best judgement. Based on radar rain and evaporation (${band}).`
     };
   }
   if (bucket !== "closed" && p.closeAt) {

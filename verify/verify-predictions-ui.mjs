@@ -116,7 +116,9 @@ console.log("=== estimates present ===");
   await new Promise((r) => setTimeout(r, 300));
   const latest = popups.slice(-TRAILS.length);
   const popupFor = (key) => latest.find((p) => p.includes(`href="${TRAILS.find((t) => t.key === key).url}"`));
-  check("closed trail's popup spells out the estimate", /Estimate:<\/strong> Estimated reopening /.test(popupFor(CLOSED) || ""), true);
+  check("closed trail's popup spells out the estimate", /Estimate:<\/strong> Reopening around /.test(popupFor(CLOSED) || ""), true);
+  // Said once, by the label: it read "Estimate: Estimated reopening... Estimated from..." (2026-12-13).
+  check("...without repeating 'Estimate' in its text", (popupFor(CLOSED) || "").match(/Estimat/g)?.length, 1);
   check("open trail's popup carries the warning", /Forecast rain may close/.test(popupFor(OPEN) || ""), true);
   check("a trail with nothing to say has no Estimate row", /Estimate:/.test(popupFor(PLAIN) || ""), false);
   check("the muddy trail's popup carries the note", /stays Open even when wet/.test(popupFor(MUDDY) || ""), true);
