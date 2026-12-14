@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-North Texas MTB Trail Status — a single-page site showing open/closed status for 58 mountain bike trailheads, with a list view and a map view. The live site is https://ntx.trailstatus.workers.dev/ — there is no custom domain yet.
+North Texas MTB Trail Status — a single-page site showing open/closed status for 58 mountain bike trailheads, with a list view and a map view. The live site is **https://trailstatus.bike/** (www too), the Worker's custom domain since 2026-12-13 — registered on Cloudflare Registrar, declared as `routes` in `wrangler.toml`. The old https://ntx.trailstatus.workers.dev/ still serves the same Worker. Favourites and filters live in `localStorage`, which is per-origin, so a visitor's saved choices do not carry from one address to the other.
 
 This is a public repo. Project TODOs and drafts live in the gitignored `private/` directory (local machine only) — keep them and anything else non-public out of tracked files. Status data is scraped from Trailforks trail/region pages by regex-parsing their HTML (there is no Trailforks API in use). Everything runs on Cloudflare; there is no build step, no framework, no tests, and no linter — plain JS, HTML, and CSS.
 
@@ -15,7 +15,7 @@ npm run dev        # wrangler dev --port 8788  (local dev; site at localhost:878
 npm run deploy     # wrangler deploy — deploy the live site (Worker "ntx")
 npx wrangler deploy --env staging   # deploy to ntx-staging.trailstatus.workers.dev
 node scripts/update-trail-status.js # manually run the status scraper (needs CLOUDFLARE_API_TOKEN env var)
-curl -s https://ntx.trailstatus.workers.dev/api/weather | head -c 300   # the forecast in KV (Worker cron writes it hourly)
+curl -s https://trailstatus.bike/api/weather | head -c 300   # the forecast in KV (Worker cron writes it hourly)
 node scripts/extract-trail-stats.js --local   # re-parse saved HTML in dump/ offline (no network)
 npm run check:parking                        # verify hand-corrected parking hasn't been reverted (exit 1 on drift)
 node scripts/check-manual-parking.js --update # deliberately accept new hand-corrected values
@@ -35,7 +35,7 @@ CI=true npx wrangler d1 migrations apply TRAIL_HISTORY --env staging --remote  #
 node scripts/build-episodes.js --remote --csv # ...as CSV, for plotting elsewhere
 node scripts/fit-drying-model.js --remote     # fit the drying model + report its error (read-only)
 node scripts/fit-drying-model.js --remote --write  # ...and regenerate public/drying-params.js (after each storm; add --close <in> to override the fitted close line, --window <from>-<to> the learned steward hours)
-curl https://ntx.trailstatus.workers.dev/api/predictions  # the live reopen/close estimates (KV, refreshed hourly)
+curl https://trailstatus.bike/api/predictions  # the live reopen/close estimates (KV, refreshed hourly)
 npx wrangler d1 execute ntx-history --remote --command "SELECT trail_key, datetime(made_at,'unixepoch') made, basis, status, datetime(reopen_at,'unixepoch') reopen, datetime(close_at,'unixepoch') close FROM prediction_log WHERE made_at > strftime('%s','now','-7 days') ORDER BY trail_key, made_at"  # every estimate shown this week — grade against status_events
 node scripts/grade-predictions.js --remote    # the weekly review: grade estimates since the last refit (read-only)
 node scripts/grade-predictions.js --remote --since 2026-11-01 --until 2026-12-01   # ...any window

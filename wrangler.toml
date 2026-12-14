@@ -2,6 +2,21 @@ name = "ntx"
 main = "worker.js"
 compatibility_date = "2026-06-22"
 
+# The site's own domain (registered 2026-12-13 on Cloudflare Registrar). Custom
+# domains, not routes: Cloudflare creates the DNS record and the certificate.
+# ntx.trailstatus.workers.dev keeps serving too (workers_dev defaults on).
+# Top-level on purpose — under a [table] header TOML would file it there. And
+# staging sets `routes = []`: wrangler copies top-level routes into every env
+# that does not override them, the same trap as [triggers].
+routes = [
+  { pattern = "trailstatus.bike", custom_domain = true },
+  { pattern = "www.trailstatus.bike", custom_domain = true }
+]
+# LOAD-BEARING. Declaring routes flips workers_dev's default to false, and the
+# first deploy with them (2026-12-13) switched ntx.trailstatus.workers.dev off
+# while the new domain's DNS had not yet propagated.
+workers_dev = true
+
 [observability]
 enabled = true
 
@@ -12,8 +27,8 @@ directory = "public"
 # request, because the cron send path has no request — and because a staging run
 # must never mail anyone a link into production.
 [vars]
-SITE_ORIGIN = "https://ntx.trailstatus.workers.dev"
-ALERTS_FROM = "North Texas MTB Trail Status <alerts@ntxtrailstatus.com>"
+SITE_ORIGIN = "https://trailstatus.bike"
+ALERTS_FROM = "North Texas MTB Trail Status <alerts@trailstatus.bike>"
 
 # RESEND_API_KEY is a SECRET, not a var. Set it per environment:
 #   npx wrangler secret put RESEND_API_KEY
@@ -38,6 +53,8 @@ crons = ["*/5 * * * *"]
 
 [env.staging]
 name = "ntx-staging"
+# Never claim production's domain (see routes at the top).
+routes = []
 
 [env.staging.observability]
 enabled = true
@@ -47,7 +64,7 @@ directory = "public"
 
 [env.staging.vars]
 SITE_ORIGIN = "https://ntx-staging.trailstatus.workers.dev"
-ALERTS_FROM = "NTX Trail Status (staging) <alerts@ntxtrailstatus.com>"
+ALERTS_FROM = "NTX Trail Status (staging) <alerts@trailstatus.bike>"
 # The shared KV namespace means staging must keep its predictions under its own
 # key, or any staging run overwrites production's (see predictions.js).
 PREDICTIONS_KEY = "trail_predictions_staging"

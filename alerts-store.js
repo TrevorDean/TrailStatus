@@ -29,7 +29,7 @@ const HTML_HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Contro
 // staging run cannot mail people links into production.
 function siteOrigin(env, request) {
   if (env.SITE_ORIGIN) return env.SITE_ORIGIN.replace(/\/$/, "");
-  return request ? new URL(request.url).origin : "https://ntx.trailstatus.workers.dev";
+  return request ? new URL(request.url).origin : "https://trailstatus.bike";
 }
 
 function escapeHtml(value) {
@@ -88,7 +88,7 @@ function confirmMessage(env, request, email, token, trailNames) {
   const origin = siteOrigin(env, request);
   const link = `${origin}/api/alerts/confirm?token=${token}`;
   return {
-    from: env.ALERTS_FROM || "North Texas MTB Trail Status <alerts@ntxtrailstatus.com>",
+    from: env.ALERTS_FROM || "North Texas MTB Trail Status <alerts@trailstatus.bike>",
     to: [email],
     subject: "Confirm your trail alerts",
     text:
@@ -104,7 +104,7 @@ function alertMessage(env, send, origin) {
   const manageLink = `${origin}/api/alerts/manage?token=${send.manage_token}`;
   const where = send.city ? ` (${send.city})` : "";
   return {
-    from: env.ALERTS_FROM || "North Texas MTB Trail Status <alerts@ntxtrailstatus.com>",
+    from: env.ALERTS_FROM || "North Texas MTB Trail Status <alerts@trailstatus.bike>",
     to: [send.email],
     subject: `${send.trail_name} is open again`,
     headers: {
