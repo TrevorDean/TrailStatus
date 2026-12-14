@@ -83,6 +83,13 @@ scripts, so the code is reviewed and versioned here.
 First run, 2026-12-12 04:28 UTC: 1 min 13 s end to end, main export 10.4 s,
 alerts export 2.7 s, 6.2 MB encrypted (about 103 MB of SQL).
 
+**The backups repo also holds another project's backups.** A second workflow
+there, `health-backup.yml`, exports the owner's private Daily Trifecta database
+weekly as `health-YYYY-MM-DD` releases, reusing this token and this age key
+(added 2026-12-13). Every tool here ignores them: `backup-prune.js` keeps any tag
+that isn't `backup-…`, `check-backups.js`, `backup-pull.sh` and
+`verify-backup.sh` only look at `backup-…` tags. That workflow prunes its own.
+
 ## How a backup is checked
 
 | Check | Where | When |

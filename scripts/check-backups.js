@@ -12,7 +12,10 @@ const MAX_AGE_H = 30; // daily at 09:02 UTC, plus GitHub's schedule drift
 const gh = (...a) => JSON.parse(execFileSync("gh", [...a, "-R", REPO], { encoding: "utf8" }));
 // publishedAt, not createdAt: a release's createdAt is the date of the commit its
 // tag points at (the backups repo's last commit), not when the backup was made.
-const list = gh("release", "list", "--limit", "1000", "--json", "tagName,publishedAt");
+// Only this project's backups: the same repo also keeps another project's
+// weekly `health-*` releases, which must not count as a fresh TrailStatus one.
+const list = gh("release", "list", "--limit", "1000", "--json", "tagName,publishedAt")
+  .filter((r) => r.tagName.startsWith("backup-"));
 if (!list.length) { console.log("NO BACKUPS in", REPO); process.exit(1); }
 list.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 const newest = list[0];
