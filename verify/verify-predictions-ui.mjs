@@ -1,5 +1,5 @@
 // Verifies the drying-model estimates in the page: the second line in the
-// Updated cell ("Reopen ~Thu afternoon", "May close today evening") and the popup's
+// Updated cell ("Estimated to reopen ~Thu afternoon", "May close today evening") and the popup's
 // Estimate row. An estimate shows only while the live status agrees with it,
 // adds no grid cell, and a failed /api/predictions renders nothing at all.
 //
@@ -90,7 +90,7 @@ const line = (d, key) => rowFor(d, key).querySelector(".prediction");
 console.log("=== estimates present ===");
 {
   const { window: w, d, popups } = await boot(() => ({ ok: true, json: async () => PREDICTIONS }));
-  check("closed trail: a reopening estimate", /^Reopen ~/.test(line(d, CLOSED)?.textContent || ""), true);
+  check("closed trail: a reopening estimate, labelled as one", /^Estimated to reopen ~/.test(line(d, CLOSED)?.textContent || ""), true);
   check("...styled as a reopening", line(d, CLOSED)?.classList.contains("prediction-reopen"), true);
   check("...with the error band in its title", /±47 h/.test(line(d, CLOSED)?.getAttribute("title") || ""), true);
   check("open trail, rain coming: a closing warning", /^May close /.test(line(d, OPEN)?.textContent || ""), true);

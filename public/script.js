@@ -625,11 +625,13 @@ function predictionInfo(trail) {
     // awaiting its steward from a wet one it dried too fast.
     return { kind: "reopen", short: "Due to reopen", long: `Past when this trail usually reopens after rain like this. ${basis}` };
   }
+  // "Estimated to reopen", not a bare "Reopen" (2026-12-13): beside the exact
+  // "Reopens Tue 1 AM" of a scheduled closure, the bare form read as a fact.
   if (bucket === "closed" && p.reopenAt) {
-    return { kind: "reopen", short: `Reopen ~${dayPart(p.reopenAt)}`, long: `Estimated reopening ${dayPart(p.reopenAt, true)}. ${basis}` };
+    return { kind: "reopen", short: `Estimated to reopen ~${dayPart(p.reopenAt)}`, long: `Estimated reopening ${dayPart(p.reopenAt, true)}. ${basis}` };
   }
   if (bucket === "closed" && p.reopenAfter) {
-    return { kind: "reopen", short: `Reopen after ${dayPart(p.reopenAfter).split(" ")[0]}`, long: `Not expected to dry out before ${dayPart(p.reopenAfter, true)}. ${basis}` };
+    return { kind: "reopen", short: `Estimated to reopen after ${dayPart(p.reopenAfter).split(" ")[0]}`, long: `Not expected to dry out before ${dayPart(p.reopenAfter, true)}. ${basis}` };
   }
   // A trail whose steward never posts closures, after real rain: "Open" on
   // Trailforks, but the model says it would be shut if stewarded like the rest.
