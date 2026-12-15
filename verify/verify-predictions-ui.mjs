@@ -101,6 +101,8 @@ console.log("=== estimates present ===");
     [CLOSED, OPEN].every((k) => / (morning|afternoon|evening)$/.test(line(d, k)?.textContent || "")), true);
   check("trail reopened since the estimate: nothing shown", line(d, REOPENED), null);
   check("drained but still shut: 'Due to reopen'", line(d, OVERDUE)?.textContent, "Due to reopen");
+  check("...explained for the rider in its title", line(d, OVERDUE)?.getAttribute("title"),
+    "This trail is usually reopened by now. It may open soon, or the steward may be waiting for it to dry more.");
   check("nothing to say: nothing shown", line(d, PLAIN), null);
   check("scheduled closure: the exact reopening hour, no '~'", /^Reopens \S+ 1 AM$/.test(line(d, SCHEDULED)?.textContent || ""), true);
   check("...and says it is the regular schedule", /regular schedule/.test(line(d, SCHEDULED)?.getAttribute("title") || ""), true);

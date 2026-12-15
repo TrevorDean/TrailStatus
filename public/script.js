@@ -626,7 +626,9 @@ function predictionInfo(trail) {
     // "Due to reopen", not "Should be dry" (2026-12-12): the model predicts when
     // stewards reopen, and never observes the ground — it cannot tell a dry trail
     // awaiting its steward from a wet one it dried too fast.
-    return { kind: "reopen", short: "Due to reopen", long: `Past when this trail usually reopens after rain like this. ${basis}` };
+    // Worded for the rider, not the model's timetable (owner's wording,
+    // 2026-12-15): it may open soon, and the wait may be deliberate.
+    return { kind: "reopen", short: "Due to reopen", long: "This trail is usually reopened by now. It may open soon, or the steward may be waiting for it to dry more." };
   }
   // "Estimated to reopen", not a bare "Reopen" (2026-12-13): beside the exact
   // "Reopens Tue 1 AM" of a scheduled closure, the bare form read as a fact.
