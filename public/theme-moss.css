@@ -19,7 +19,7 @@
   /* A warm yellow, clearly apart from the lime of "Open" beside it. */
   --caution: #f5c842;
   /* Shared by the list pill and the map dot. */
-  --closed-fill: #f9e1dc;
+  --closed-fill: #ee6b57;   /* coral red, owner's pick 2026-12-15 (was pale pink f9e1dc) */
   --unknown-fill: #ecebe4;
 
   --bg: var(--cream);
@@ -174,7 +174,7 @@ h1 {
 
 .status-closed {
   background: var(--closed-fill);
-  color: #8f2417;
+  color: #3d0c06;
 }
 
 /* Caution is ONE yellow, pill and map dot alike (owner's call, 2026-12-15).
@@ -242,9 +242,9 @@ h1 {
   background: var(--caution);
 }
 
-/* Every dot is its list pill's colour (owner's call, 2026-12-15), so Closed
-   and Unknown take the pale pill fills; the evergreen border keeps them
-   visible on the map tiles. */
+/* Every dot is its list pill's colour (owner's call, 2026-12-15): coral red
+   for Closed, pale grey for Unknown. The evergreen border keeps the pale
+   one visible on the map tiles. */
 .trail-marker.marker-closed {
   background: var(--closed-fill);
 }
