@@ -16,6 +16,8 @@
   --lime-soft: #e6f8c4;
   --moss: #2c4a3e;
   --evergreen: #1b342b;
+  /* A warm yellow, clearly apart from the lime of "Open" beside it. */
+  --caution: #f5c842;
 
   --bg: var(--cream);
   --panel: var(--white);
@@ -172,10 +174,14 @@ h1 {
   color: #8f2417;
 }
 
+/* Caution is ONE yellow, pill and map dot alike (owner's call, 2026-12-15).
+   Evergreen text on it, since yellow text would vanish on cream. Only the
+   fills change: --warn still colours caution TEXT (stale dates, "May close",
+   "Likely muddy"), where a yellow would be unreadable. */
 .status-caution,
 .status-manual {
-  background: #fbefd6;
-  color: var(--warn);
+  background: var(--caution);
+  color: var(--evergreen);
 }
 
 .status-unknown {
@@ -226,6 +232,11 @@ h1 {
 
 .trail-marker.marker-open {
   background: var(--lime);
+}
+
+.trail-marker.marker-caution,
+.trail-marker.marker-manual {
+  background: var(--caution);
 }
 
 .map-popup-name {
