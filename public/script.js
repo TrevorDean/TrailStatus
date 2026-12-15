@@ -15,6 +15,16 @@ if (location.hostname.includes("staging")) {
     h1.classList.add("staging-title");
   }
   document.title += " STAGING";
+  // Red mountains in the tab, so a staging tab is never mistaken for the live
+  // site. Both environments serve the same files, so the icon is swapped here.
+  // The PNG fallbacks are dropped rather than duplicated in red: every browser
+  // that runs this module also takes an SVG favicon.
+  document.querySelectorAll('link[rel="icon"]').forEach((link) => link.remove());
+  const icon = document.createElement("link");
+  icon.rel = "icon";
+  icon.type = "image/svg+xml";
+  icon.href = "/favicon-staging.svg";
+  document.head.append(icon);
 }
 
 const SECTION_ORDER = ["North Dallas Region", "East Dallas Region", "South Dallas Region", "Mid-Cities Region", "Far North Region", "Fort Worth", "Tyler", "Waco", "Weatherford"];
