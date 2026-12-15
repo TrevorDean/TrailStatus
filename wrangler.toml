@@ -22,6 +22,10 @@ enabled = true
 
 [assets]
 directory = "public"
+# LOAD-BEARING: worker.js ends with env.ASSETS.fetch(request) for any path it
+# does not route. Without this binding env.ASSETS is undefined, and every
+# missing file crashed the Worker (error 1101, a 500) instead of a 404.
+binding = "ASSETS"
 
 # Absolute origin for the links inside alert emails. Not inferred from the
 # request, because the cron send path has no request — and because a staging run
@@ -61,6 +65,7 @@ enabled = true
 
 [env.staging.assets]
 directory = "public"
+binding = "ASSETS"
 
 [env.staging.vars]
 SITE_ORIGIN = "https://ntx-staging.trailstatus.workers.dev"

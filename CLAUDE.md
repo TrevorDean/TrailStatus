@@ -609,7 +609,7 @@ Note `--local` only ever sees the **first page** of a paginated listing, since o
 
 ## Verifying frontend changes
 
-There is no test framework, but `verify/` holds 20 harnesses; most boot the real
+There is no test framework, but `verify/` holds 22 harnesses; most boot the real
 `public/script.js` with Leaflet and `fetch` stubbed and assert on the DOM it
 produces. Run them all with **`npm run verify`**, or one at a time from the repo
 root (they resolve `public/…` relative to the cwd, and their generated temp
@@ -633,6 +633,7 @@ module relative to `verify/` — so they must be run from the root):
 | `verify-predictions-ui.mjs` | the estimate line and popup row: shown only when the live status agrees, inside the Updated cell with no extra grid cell, and nothing at all when `/api/predictions` fails. **Exits non-zero on failure** |
 | `verify-forecast-cache.mjs` | **No jsdom, no KV, no network** — the Worker cron's hourly `trail_weather` write: once per clock hour, never on a failed fetch. **Exits non-zero on failure** |
 | `verify-backup.mjs` | **No jsdom, no D1, no gh** — which releases `backup-prune.js` keeps (14 daily, first of each week for 8, first of each month for 12, even when a run was missed), that the alert-email file leaves every backup at 14 days, how a dump is judged against live counts, and `fingerprint()` of a SQLite file. **Exits non-zero on failure** |
+| `verify-assets-binding.mjs` | **No jsdom, no network** — `wrangler.toml` binds `ASSETS` in both environments, which `worker.js`'s fallback `env.ASSETS.fetch()` needs: without it every missing file crashed the Worker (error 1101, a 500) rather than a 404, until 2026-12-15. **Exits non-zero on failure** |
 | `verify-move-origin.mjs` | **No jsdom** — runs `public/move-origin.js` in `node:vm` with fake browser objects: the old address redirects carrying favourites and filters, the new one writes them back without overwriting its own, refuses malformed values (`script.js` does not guard its favourites parse), and staging and localhost never redirect. **Exits non-zero on failure** |
 | `verify-weather.mjs` | the Rain 8h column and the popup block: peak, 8 bars, one aria-label, and that a missing forecast, a 503, or an aged-out cache all keep the row's cell count. **Exits non-zero on failure** |
 
@@ -643,7 +644,7 @@ Chromium can't be installed here without sudo. `verify-grid.mjs` exists precisel
 because the grid footgun is invisible to the others.
 
 **They print; most do not fail.** Only `verify-filter-persist`,
-`verify-stats-toggle`, `verify-weather`, `verify-history`, `verify-forecast-cache`, `verify-weather-history`, `verify-rain-history`, `verify-drying-model`, `verify-predictions-ui`, `verify-backup`, `verify-default-view` and `verify-dom` exit non-zero. The rest print `FAIL` or `MISMATCH REMAINS`
+`verify-stats-toggle`, `verify-weather`, `verify-history`, `verify-forecast-cache`, `verify-weather-history`, `verify-rain-history`, `verify-drying-model`, `verify-predictions-ui`, `verify-backup`, `verify-default-view`, `verify-assets-binding` and `verify-dom` exit non-zero. The rest print `FAIL` or `MISMATCH REMAINS`
 and still exit 0, so `npm run verify` cannot yet gate a commit — someone has to
 read the output. Worth fixing if these ever go into CI.
 
