@@ -7,7 +7,13 @@
     <!-- First, and blocking on purpose: moves old-address visitors to
          trailstatus.bike with their favourites before anything draws. -->
     <script src="/move-origin.js"></script>
-    <link rel="icon" type="image/png" href="/favicon.png">
+    <!-- The mountain badge (2026-12-15). SVG for browsers that take it, a 32px
+         PNG for those that don't, and a square 180px one for iOS home screens,
+         which round the corners themselves. The old bike icon is kept at
+         assets/favicon-bike.png, outside the served files. -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
     <link rel="stylesheet" href="/styles.css">
     <!-- The Moss theme (live 2026-12-15): Manrope and JetBrains Mono come from
@@ -20,8 +26,17 @@
   </head>
   <body>
     <header class="site-header">
+      <!-- Decoration only: rolling hills with a lime singletrack across the
+           header's foot (2026-12-15). Inline, so it costs no request. -->
+      <svg class="site-ridge" viewBox="0 0 1200 90" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <path d="M0 90V52L110 22L190 40L300 6L400 36L520 14L640 46L740 10L860 34L980 0L1090 30L1200 18V90Z" fill="#2c4a3e" fill-opacity="0.35"/>
+        <path d="M0 90V66L140 36L240 56L370 26L480 54L600 32L720 62L850 30L980 50L1100 36L1200 46V90Z" fill="#1b342b"/>
+        <path d="M20 80C160 74 230 56 340 58S520 72 620 56S820 44 920 54S1100 46 1180 50" fill="none" stroke="#c5f26e" stroke-width="3" stroke-dasharray="9 8" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+      </svg>
       <div>
-        <h1>North Texas MTB Trail Status</h1>
+        <!-- The space between the spans keeps the heading's text (and what a
+             screen reader announces) "North Texas MTB Trail Status". -->
+        <h1><span class="title-kicker">North Texas MTB</span> <span class="title-main">Trail Status</span></h1>
         <button id="info-btn" class="info-btn" type="button" aria-label="About trail status">ⓘ Info</button>
         <button id="donate-btn" class="info-btn" type="button" aria-label="Donate">$ Donate</button>
         <!-- Hidden until the Resend sending domain is verified and RESEND_API_KEY is

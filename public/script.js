@@ -6,7 +6,12 @@ import { TRAIL_STATS } from "/trail-stats.js";
 if (location.hostname.includes("staging")) {
   const h1 = document.querySelector("h1");
   if (h1) {
-    h1.textContent += " STAGING";
+    // Appended as an element, not via textContent, which would flatten the
+    // title's styled spans.
+    const tag = document.createElement("span");
+    tag.className = "staging-tag";
+    tag.textContent = "Staging";
+    h1.append(" ", tag);
     h1.classList.add("staging-title");
   }
   document.title += " STAGING";

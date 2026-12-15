@@ -51,7 +51,27 @@ body {
   border-bottom: 1px solid var(--line);
   color: var(--evergreen);
   min-height: 0;
-  padding: 56px clamp(18px, 5vw, 64px) 40px;
+  overflow: hidden;
+  /* The bottom padding is the ridgeline's room: it sits under the buttons. */
+  padding: 48px clamp(18px, 5vw, 64px) 104px;
+  position: relative;
+}
+
+.site-header > div {
+  position: relative; /* above the ridge */
+}
+
+/* Rolling hills with a lime singletrack along the header's foot. The SVG is
+   stretched to the header's width (preserveAspectRatio="none"); the trail
+   keeps its dash size via vector-effect="non-scaling-stroke". */
+.site-ridge {
+  bottom: 0;
+  display: block;
+  height: 84px;
+  left: 0;
+  pointer-events: none;
+  position: absolute;
+  width: 100%;
 }
 
 h1 {
@@ -63,8 +83,44 @@ h1 {
   max-width: 900px;
 }
 
-/* The staging marker rewrites the h1's text, so it stays one colour here. */
+/* Title: a small mono kicker over "Trail Status" on a lime block, after the
+   Mossforge sample (owner's pick, 2026-12-15). */
+.title-kicker {
+  color: var(--muted);
+  display: block;
+  font-family: var(--font-mono);
+  font-size: clamp(0.72rem, 1.4vw, 0.9rem);
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  line-height: 1;
+  margin: 0 0 14px 2px;
+  text-transform: uppercase;
+}
+
+.title-main {
+  background: var(--lime);
+  border-radius: 0.2em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  display: inline-block;
+  font-size: 1.15em;
+  line-height: 1.02;
+  padding: 0.04em 0.18em 0.1em;
+}
+
 .staging-title { color: var(--evergreen); }
+
+.staging-tag {
+  background: #ee6b57;
+  border-radius: 999px;
+  color: #3d0c06;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.15em;
+  padding: 6px 12px;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
 
 .info-btn {
   background: transparent;
@@ -310,6 +366,10 @@ h1 {
 
 @media (max-width: 760px) {
   .site-header {
-    padding: 32px 16px 24px;
+    padding: 32px 16px 72px;
+  }
+
+  .site-ridge {
+    height: 56px;
   }
 }
