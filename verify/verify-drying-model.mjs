@@ -45,6 +45,11 @@ console.log("=== the bucket ===");
   const fast = simulate(rows(T0, 2, (i) => (i === 0 ? { rain: 0.5, et0: 0 } : { et0: 0.1 })), TRAIL,
     { ...PARAMS, k: { D: 2 } });
   check("soil-group rate scales the drying", +fast[1].w.toFixed(2), 0.3);
+  // A hand-set dryingMult (trails.js) stacks on the fitted rate (2026-12-15).
+  const handFast = simulate(rows(T0, 2, (i) => (i === 0 ? { rain: 0.5, et0: 0 } : { et0: 0.1 })),
+    { ...TRAIL, dryingMult: 2 }, PARAMS);
+  check("a hand-set dryingMult doubles the drying", +handFast[1].w.toFixed(2), 0.3);
+  check("Red Kane Park carries dryingMult 2", TRAILS.find((t) => t.key === "red-kane-park")?.dryingMult, 2);
   const temp = simulate([{ hour_ts: T0, precip_in: 0.5, temp_f: 90 }], TRAIL, { ...PARAMS, variant: "temp", tBase: 50 });
   check("temp variant dries on degree-hours above the base", +temp[0].w.toFixed(3), 0.48);
 }

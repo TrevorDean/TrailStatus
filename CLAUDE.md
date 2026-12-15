@@ -407,7 +407,7 @@ Scraping originally ran as a scheduled Cloudflare Worker (`cron-worker/`), but w
 
 **Adding or changing a trail is one entry in `public/trails.js`.** Add the org to `LTA_LINKS` in `public/script.js` too if it is a new one. The `batch: 1 | 2` field decides which staggered cron job scrapes it; `type: "region" | "trail"` selects the parse strategy. `key` is the join key against KV.
 
-Six optional fields are **hand-maintained and never regenerated** by a sweep, so they are easy to overlook:
+Seven optional fields are **hand-maintained and never regenerated** by a sweep, so they are easy to overlook:
 
 | field | when to use it | count |
 | --- | --- | --- |
@@ -417,6 +417,7 @@ Six optional fields are **hand-maintained and never regenerated** by a sweep, so
 | `parking` | An array of lots, for a trailhead with more than one. Replaces `parkingLat`/`parkingLng`; implies `parkingSource: "manual"`. `northshore`. | 1 |
 | `parkingPlusCode` | An Open Location Code used as the directions destination when Google misroutes the raw coordinate. `cedar-hill-state-park`; `northshore`'s MADD Shelter carries the per-lot `plusCode` equivalent. | 2 |
 | `allWeather` | `true` on a trail that does not close for rain by design; the predictor never warns it will close. `oak-cliff-nature-preserve`. | 1 |
+| `dryingMult` | Hand-set drying speed, multiplied into `trailRate()` on top of the fitted rate — the owner's local knowledge for a trail the fit cannot learn (no posted closures, so no reopenings). `red-kane-park` at 2 (2026-12-15), which shortens its "Likely muddy" note. Faster drying also crosses the close line less often, so a refit could drop such a trail from `neverCloses`. | 1 |
 
 Counts are current as of the last edit — `npm run check:parking` reports the
 `parkingSource` figure, and the others are a one-line filter over `TRAILS`.

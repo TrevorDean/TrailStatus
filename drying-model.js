@@ -41,13 +41,19 @@ export function dryAmount(row, params) {
   return row.et0_in ?? 0;
 }
 
-// The drying rate for one trail: its soil group's rate times its own
-// multiplier. A trail with no fitted multiplier, or a group with no fitted
-// rate, falls back to the pooled value rather than to nothing.
+// The drying rate for one trail: its soil group's rate times its own fitted
+// multiplier, times any hand-set `dryingMult` on its trails.js entry. A trail
+// with no fitted multiplier, or a group with no fitted rate, falls back to the
+// pooled value rather than to nothing.
+//
+// `dryingMult` is the owner's local knowledge, for a trail the fit cannot learn:
+// one whose steward never posts closures has no reopenings to fit against
+// (Red Kane Park, 2× — "dries more quickly than others in the region",
+// 2026-12-15). On a trail WITH closures the fit would simply learn around it.
 export function trailRate(trail, params) {
   const group = params.k[trail?.hydGroup] ?? params.kAll;
   const mult = params.trailMult?.[trail?.key] ?? 1;
-  return group * mult;
+  return group * mult * (trail?.dryingMult ?? 1);
 }
 
 // How wet this trail must get before its steward closes it: its own fitted line

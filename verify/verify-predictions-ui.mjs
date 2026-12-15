@@ -15,7 +15,7 @@ const src = readFileSync("public/script.js", "utf8")
   .replace('from "/trails.js"', 'from "../public/trails.js"')
   .replace('from "/trail-stats.js"', 'from "../public/trail-stats.js"');
 
-const [CLOSED, OPEN, REOPENED, OVERDUE, PLAIN, SCHEDULED, MUDDY, DRIED] = TRAILS.slice(0, 8).map((t) => t.key);
+const [CLOSED, OPEN, REOPENED, OVERDUE, PLAIN, SCHEDULED, MUDDY, DRIED, STALE] = TRAILS.slice(0, 9).map((t) => t.key);
 const now = Date.now() / 1000;
 const STATUSES = {
   [CLOSED]: { status: "Closed", updated: "1 day" },
@@ -25,7 +25,10 @@ const STATUSES = {
   [PLAIN]: { status: "Open", updated: "1 day" },
   [SCHEDULED]: { status: "Closed", updated: "2 hours" },
   [MUDDY]: { status: "Open", updated: "5 days" },
-  [DRIED]: { status: "Open", updated: "5 days" }
+  [DRIED]: { status: "Open", updated: "5 days" },
+  // An old date on a trail WITH an updatedNote, and on one without.
+  "oak-cliff-nature-preserve": { status: "Open", updated: "Oct 21, 2025" },
+  [STALE]: { status: "Closed", updated: "Oct 21, 2025" }
 };
 const PREDICTIONS = {
   updatedAt: new Date().toISOString(),
@@ -125,6 +128,19 @@ console.log("=== estimates present ===");
   check("open trail's popup carries the warning", /Forecast rain may close/.test(popupFor(OPEN) || ""), true);
   check("a trail with nothing to say has no Estimate row", /Estimate:/.test(popupFor(PLAIN) || ""), false);
   check("the muddy trail's popup carries the note", /stays Open even when wet/.test(popupFor(MUDDY) || ""), true);
+}
+
+console.log("\n=== one tooltip per date ===");
+{
+  // Oak Cliff's old date sat inside BOTH its updatedNote tooltip and the
+  // "No recent update" one, and the two drew over each other (2026-12-15).
+  const { d } = await boot(() => ({ ok: true, json: async () => PREDICTIONS }));
+  const cell = (key) => rowFor(d, key).querySelector(".status-updated");
+  const oak = cell("oak-cliff-nature-preserve");
+  check("a trail with its own note shows only that tooltip",
+    [oak.querySelectorAll("[data-tooltip]").length, !!oak.querySelector(".updated-note")], [1, true]);
+  check("a plain old date still gets the 'No recent update' tooltip",
+    !!cell(STALE).querySelector(".stale-date"), true);
 }
 
 console.log("\n=== /api/predictions down ===");

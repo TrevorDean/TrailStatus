@@ -521,7 +521,7 @@ function renderRow(trail) {
   const statusClass = statusClassFor(status);
   const sourceText = trail.rid || trail.trailId ? `${trail.statusType}: ${trail.statusArea}` : "Manual lookup";
   const statusUrl = trail.sourceUrl || (trail.trailId ? trailStatusWidgetUrl(trail.trailId) : trail.url);
-  const updated = formatUpdated(current?.updated || "");
+  const updated = formatUpdated(current?.updated || "", { staleNote: !trail.updatedNote });
   const linkText = statusUrl.includes("trailforks.com") ? "Trailforks" : "Find status";
 
   const isFav = favoritedTrails.has(trail.key);
@@ -561,7 +561,10 @@ function renderLTA(lta) {
   return lta;
 }
 
-function formatUpdated(updated) {
+// `staleNote: false` drops the "No recent update" tooltip — for a trail whose
+// own updatedNote already explains the date. Nesting both made two tooltips
+// draw over each other on hover (Oak Cliff, 2026-12-15).
+function formatUpdated(updated, { staleNote = true } = {}) {
   if (!updated) return "Unknown";
   if (/^(today|yesterday|\d+\s+(minute|hour|day|week)s?)$/i.test(updated)) return updated;
   const date = new Date(updated);
@@ -570,7 +573,7 @@ function formatUpdated(updated) {
   if (isNaN(date.getTime())) return String(updated).length <= 24 ? updated : "Unknown";
   const sixWeeksAgo = new Date();
   sixWeeksAgo.setDate(sixWeeksAgo.getDate() - 42);
-  if (date < sixWeeksAgo) {
+  if (date < sixWeeksAgo && staleNote) {
     return `<span class="stale-date" tabindex="0" data-tooltip="No recent update. Check with trail org for conditions or closures.">${updated}</span>`;
   }
   return updated;
@@ -647,7 +650,7 @@ function predictionInfo(trail) {
     return {
       kind: "muddy",
       short: `Likely muddy${until}`,
-      long: `This trail's steward doesn't post rain closures, so it stays Open even when wet. It got heavy rain recently and is probably muddy${untilLong}. Riding wet trails damages them, so use your best judgement. Based on radar rain and evaporation.`
+      long: `This trail's steward doesn't post rain closures, so it stays Open even when wet. It got heavy rain recently and is probably muddy${untilLong}. Riding wet trails damages them, so use your best judgement.`
     };
   }
   if (bucket !== "closed" && p.closeAt) {
