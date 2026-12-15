@@ -10,6 +10,13 @@
     <link rel="icon" type="image/png" href="/favicon.png">
     <link rel="stylesheet" href="/vendor/leaflet/leaflet.css">
     <link rel="stylesheet" href="/styles.css">
+    <!-- The Moss theme (live 2026-12-15): Manrope and JetBrains Mono come from
+         Google Fonts, which sees each visitor's IP. Vendoring them into
+         public/vendor/ like Leaflet would remove that. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap">
+    <link rel="stylesheet" href="/theme-moss.css">
   </head>
   <body>
     <header class="site-header">

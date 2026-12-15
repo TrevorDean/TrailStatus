@@ -1,0 +1,315 @@
+/* Moss theme — the site's look since 2026-12-15 (tried on staging on branch
+   design/moss, then merged). Loaded after styles.css and only overrides it, so
+   deleting this file and its <link> restores the earlier green look exactly. Nothing here changes layout tracks:
+   the list grid's column template is left alone (see the grid footgun in
+   styles.css).
+
+   Palette: cream paper F2EFE6, white FFFFFF, lime C5F26E, moss 2C4A3E,
+   evergreen 1B342B. Lime is the one charged accent; it also marks "Open",
+   since that is the good news. Closed keeps a red and caution an amber —
+   status must still read at a glance. */
+
+:root {
+  --cream: #f2efe6;
+  --white: #ffffff;
+  --lime: #c5f26e;
+  --lime-soft: #e6f8c4;
+  --moss: #2c4a3e;
+  --evergreen: #1b342b;
+  /* A warm yellow, clearly apart from the lime of "Open" beside it. */
+  --caution: #f5c842;
+  /* Shared by the list pill and the map dot. */
+  --closed-fill: #f9e1dc;
+  --unknown-fill: #ecebe4;
+
+  --bg: var(--cream);
+  --panel: var(--white);
+  --ink: var(--evergreen);
+  --muted: #5c6b63;
+  --line: #e2ded2;
+  --accent: var(--moss);
+  --accent-strong: var(--evergreen);
+  --warn: #9a5b00;
+  --shadow: 0 1px 2px rgba(27, 52, 43, 0.05), 0 8px 24px rgba(27, 52, 43, 0.05);
+
+  --font-sans: Manrope, Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+body {
+  background: var(--cream);
+  font-family: var(--font-sans);
+}
+
+/* ---- Header: cream paper on a faint drafting grid, evergreen type ---- */
+.site-header {
+  background-color: var(--cream);
+  background-image:
+    linear-gradient(rgba(27, 52, 43, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(27, 52, 43, 0.05) 1px, transparent 1px);
+  background-size: 56px 56px;
+  border-bottom: 1px solid var(--line);
+  color: var(--evergreen);
+  min-height: 0;
+  padding: 56px clamp(18px, 5vw, 64px) 40px;
+}
+
+h1 {
+  color: var(--evergreen);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 0.95;
+  margin-bottom: 22px;
+  max-width: 900px;
+}
+
+/* The staging marker rewrites the h1's text, so it stays one colour here. */
+.staging-title { color: var(--evergreen); }
+
+.info-btn {
+  background: transparent;
+  border: 1px solid rgba(27, 52, 43, 0.25);
+  border-radius: 999px;
+  color: var(--evergreen);
+  font-family: var(--font-sans);
+  font-weight: 700;
+  padding: 9px 16px;
+}
+
+.info-btn:hover {
+  background: var(--white);
+}
+
+#donate-btn {
+  background: var(--lime);
+  border-color: var(--lime);
+}
+
+#donate-btn:hover {
+  background: #b5e85a;
+}
+
+/* ---- Controls: mono labels, pill tracks, lime for the chosen option ---- */
+.search-wrap label {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* 24px, not a full pill: the Region track wraps to two rows, and a 999px
+   radius turned that into a lozenge. */
+.segments {
+  background: var(--white);
+  border-color: var(--line);
+  border-radius: 24px;
+}
+
+.segments button {
+  border-radius: 999px;
+  color: var(--moss);
+  font-family: var(--font-sans);
+}
+
+.segments button.active {
+  background: var(--lime);
+  color: var(--evergreen);
+}
+
+.search-wrap input {
+  border-radius: 999px;
+  padding-left: 18px;
+}
+
+.search-wrap input:focus {
+  border-color: var(--moss);
+  outline: 2px solid var(--lime);
+  outline-offset: 1px;
+}
+
+/* ---- Sections and the table ---- */
+.city-section h2,
+.subsection-heading {
+  color: var(--evergreen);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.favorites-section h2 {
+  color: var(--evergreen);
+}
+
+.trail-table {
+  border-color: var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.trail-heading {
+  background: var(--evergreen);
+  color: var(--cream);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.trail-row:hover {
+  background: #faf9f4;
+}
+
+.trail-name-cell .trail-name,
+.trail-name {
+  color: var(--evergreen);
+}
+
+/* ---- Status pills: lime for open, keep red and amber legible ---- */
+.status-open {
+  background: var(--lime);
+  color: var(--evergreen);
+}
+
+.status-closed {
+  background: var(--closed-fill);
+  color: #8f2417;
+}
+
+/* Caution is ONE yellow, pill and map dot alike (owner's call, 2026-12-15).
+   Evergreen text on it, since yellow text would vanish on cream. Only the
+   fills change: --warn still colours caution TEXT (stale dates, "May close",
+   "Likely muddy"), where a yellow would be unreadable. */
+.status-caution,
+.status-manual {
+  background: var(--caution);
+  color: var(--evergreen);
+}
+
+.status-unknown {
+  background: var(--unknown-fill);
+  color: var(--muted);
+}
+
+/* ---- Link buttons: pills ---- */
+.status-link,
+.parking-link {
+  background: var(--white);
+  border-color: var(--line);
+  border-radius: 999px;
+  color: var(--evergreen);
+}
+
+.status-link:hover,
+.parking-link:hover {
+  background: var(--lime-soft);
+  border-color: var(--lime);
+}
+
+.parking-none:hover {
+  background: transparent;
+  border-color: transparent;
+}
+
+/* ---- Tooltips and the stats tip: evergreen panels ---- */
+.updated-note::after,
+.stale-date::after,
+.trail-stats-tip {
+  background: var(--evergreen);
+}
+
+.prediction-reopen {
+  color: var(--moss);
+}
+
+/* ---- Map ---- */
+.trail-map {
+  border-color: var(--line);
+  border-radius: 16px;
+}
+
+.trail-marker {
+  border-color: var(--evergreen);
+}
+
+.trail-marker.marker-open {
+  background: var(--lime);
+}
+
+.trail-marker.marker-caution,
+.trail-marker.marker-manual {
+  background: var(--caution);
+}
+
+/* Every dot is its list pill's colour (owner's call, 2026-12-15), so Closed
+   and Unknown take the pale pill fills; the evergreen border keeps them
+   visible on the map tiles. */
+.trail-marker.marker-closed {
+  background: var(--closed-fill);
+}
+
+.trail-marker.marker-unknown {
+  background: var(--unknown-fill);
+}
+
+.map-popup-name {
+  color: var(--evergreen);
+}
+
+.map-popup-meta a,
+.leaflet-popup-content .map-popup-link {
+  color: var(--moss);
+}
+
+.leaflet-popup-content .map-popup-parking {
+  background: var(--lime);
+  border-color: var(--lime);
+  border-radius: 999px;
+  color: var(--evergreen);
+}
+
+.leaflet-popup-content .map-popup-parking:hover {
+  background: #b5e85a;
+}
+
+/* ---- Modals ---- */
+.info-modal {
+  background: rgba(27, 52, 43, 0.6);
+}
+
+.info-dialog {
+  background: var(--cream);
+  border-radius: 20px;
+}
+
+.info-dialog h2 {
+  color: var(--evergreen);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.info-dialog a {
+  color: var(--moss);
+}
+
+.info-dialog a.info-donate-btn {
+  background: var(--lime);
+  border-radius: 999px;
+  color: var(--evergreen) !important;
+}
+
+.info-dialog a.info-donate-btn:hover {
+  background: #b5e85a;
+}
+
+.org-card,
+.alerts-trails {
+  border-radius: 16px;
+}
+
+@media (max-width: 760px) {
+  .site-header {
+    padding: 32px 16px 24px;
+  }
+}
