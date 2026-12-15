@@ -681,7 +681,12 @@ function ensureMap() {
     map.invalidateSize();
     return;
   }
-  map = L.map(mapEl, { scrollWheelZoom: true }).setView([32.75, -97.1], 8);
+  // The map sits mid-page above the list, so a mouse wheel passing over it
+  // must scroll the PAGE, not zoom (2026-12-15). Clicking the map hands the
+  // wheel to it until the pointer leaves; the +/- buttons and pinch always zoom.
+  map = L.map(mapEl, { scrollWheelZoom: false }).setView([32.75, -97.1], 8);
+  map.on("click focus", () => map.scrollWheelZoom.enable());
+  map.on("mouseout blur", () => map.scrollWheelZoom.disable());
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
