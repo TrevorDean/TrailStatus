@@ -18,6 +18,9 @@
   --evergreen: #1b342b;
   /* A warm yellow, clearly apart from the lime of "Open" beside it. */
   --caution: #f5c842;
+  /* Shared by the list pill and the map dot. */
+  --closed-fill: #f9e1dc;
+  --unknown-fill: #ecebe4;
 
   --bg: var(--cream);
   --panel: var(--white);
@@ -170,7 +173,7 @@ h1 {
 }
 
 .status-closed {
-  background: #f9e1dc;
+  background: var(--closed-fill);
   color: #8f2417;
 }
 
@@ -185,7 +188,7 @@ h1 {
 }
 
 .status-unknown {
-  background: #ecebe4;
+  background: var(--unknown-fill);
   color: var(--muted);
 }
 
@@ -237,6 +240,17 @@ h1 {
 .trail-marker.marker-caution,
 .trail-marker.marker-manual {
   background: var(--caution);
+}
+
+/* Every dot is its list pill's colour (owner's call, 2026-12-15), so Closed
+   and Unknown take the pale pill fills; the evergreen border keeps them
+   visible on the map tiles. */
+.trail-marker.marker-closed {
+  background: var(--closed-fill);
+}
+
+.trail-marker.marker-unknown {
+  background: var(--unknown-fill);
 }
 
 .map-popup-name {
