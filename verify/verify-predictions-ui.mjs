@@ -92,7 +92,8 @@ console.log("=== estimates present ===");
   const { window: w, d, popups } = await boot(() => ({ ok: true, json: async () => PREDICTIONS }));
   check("closed trail: a reopening estimate, labelled as one", /^Estimated to reopen ~/.test(line(d, CLOSED)?.textContent || ""), true);
   check("...styled as a reopening", line(d, CLOSED)?.classList.contains("prediction-reopen"), true);
-  check("...with the error band in its title", /±47 h/.test(line(d, CLOSED)?.getAttribute("title") || ""), true);
+  // The ±hours band is not shown to riders (2026-12-14, the owner's call).
+  check("...with no ± hours band in its title", /±/.test(line(d, CLOSED)?.getAttribute("title") || ""), false);
   check("open trail, rain coming: a closing warning", /^May close /.test(line(d, OPEN)?.textContent || ""), true);
   check("...styled as a warning", line(d, OPEN)?.classList.contains("prediction-close"), true);
   // Whole words, never "PM" beside "eve" (2026-12-13).

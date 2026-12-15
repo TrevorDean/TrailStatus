@@ -612,10 +612,11 @@ function predictionInfo(trail) {
   const p = predictions.predictions?.[trail.key];
   if (!p) return null;
   const bucket = statusBucket(statuses[trail.key]?.status || "");
-  const band = predictions.bandHours ? `typically within ±${predictions.bandHours} h` : "a rough estimate";
   // "Based on", not "Estimated from": the popup already labels this text
   // "Estimate:", and it read "Estimate: Estimated reopening... Estimated from..."
-  const basis = `Based on radar rain and evaporation (${band}). Trail stewards make the call.`;
+  // No "(typically within ±50 h)" since 2026-12-14, the owner's call: more
+  // detail than riders need, and meaningless on the "Likely muddy" note.
+  const basis = "Based on radar rain and evaporation. Trail stewards make the call.";
   // A standing schedule is a calendar fact, not an estimate, so it gets the hour.
   if (bucket === "closed" && p.basis === "scheduled" && p.reopenAt) {
     const at = new Date(p.reopenAt * 1000).toLocaleTimeString("en-US", { timeZone: "America/Chicago", hour: "numeric" });
@@ -644,7 +645,7 @@ function predictionInfo(trail) {
     return {
       kind: "muddy",
       short: `Likely muddy${until}`,
-      long: `This trail's steward doesn't post rain closures, so it stays Open even when wet. It got heavy rain recently and is probably muddy${untilLong}. Riding wet trails damages them, so use your best judgement. Based on radar rain and evaporation (${band}).`
+      long: `This trail's steward doesn't post rain closures, so it stays Open even when wet. It got heavy rain recently and is probably muddy${untilLong}. Riding wet trails damages them, so use your best judgement. Based on radar rain and evaporation.`
     };
   }
   if (bucket !== "closed" && p.closeAt) {
