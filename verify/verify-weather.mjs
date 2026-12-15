@@ -61,7 +61,6 @@ async function boot(weatherResponder) {
   await import(`./script-weather-${bootCount}.mjs`);
   await new Promise((r) => setTimeout(r, 400));
   const d = window.document;
-  d.querySelector('[data-view="list"]').dispatchEvent(new window.Event("click", { bubbles: true }));
   await new Promise((r) => setTimeout(r, 200));
   return { window, d, popups };
 }
@@ -122,7 +121,6 @@ console.log("=== forecast present for some trailheads, absent for the rest ===")
   check("the placeholder stays inert", withoutRow.querySelector(".trail-rain a"), null);
 
   // Map popup
-  d.querySelector('[data-view="map"]').dispatchEvent(new w.Event("click", { bubbles: true }));
   await new Promise((r) => setTimeout(r, 300));
   // renderMap() re-binds every popup on each render and the harness has driven
   // several by now, so only the newest full sweep of markers is meaningful.

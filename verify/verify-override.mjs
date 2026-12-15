@@ -36,7 +36,6 @@ const d = window.document;
 // DEFAULT_VIEW became "map" in 8bde115, so no .trail-row exists until the list
 // is selected. This harness predated that and silently broke; verify-column.mjs
 // carries the same click for the same reason.
-d.querySelector('[data-view="list"]').dispatchEvent(new window.Event("click", { bubbles: true }));
 await new Promise((r) => setTimeout(r, 200));
 const cellFor = (name) => {
   const r = [...d.querySelectorAll(".trail-row")].find((x) => x.querySelector(".trail-name").textContent.trim() === name);

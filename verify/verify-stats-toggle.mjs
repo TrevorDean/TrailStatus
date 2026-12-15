@@ -28,7 +28,6 @@ await import("./script-toggle-test.mjs");
 await new Promise((r) => setTimeout(r, 400));
 
 const d = window.document;
-d.querySelector('[data-view="list"]').dispatchEvent(new window.Event("click", { bubbles: true }));
 await new Promise((r) => setTimeout(r, 200));
 
 const click = (el) => el.dispatchEvent(new window.Event("click", { bubbles: true }));

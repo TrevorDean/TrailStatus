@@ -41,14 +41,8 @@ async function boot(switchToList = true) {
   writeFileSync(path, src);
   await import(`./script-persist-${bootCount}.mjs`);
   await new Promise((r) => setTimeout(r, 400));
-  const d = window.document;
-  // Capture the view the page opened on BEFORE switching to the list to count rows.
-  const initialView = d.querySelector("[data-view].active")?.dataset.view;
-  if (switchToList) {
-    d.querySelector('[data-view="list"]').dispatchEvent(new window.Event("click", { bubbles: true }));
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  return { window, d, initialView };
+  // The list is always on the page now (no view switcher since 2026-12-15).
+  return { window, d: window.document };
 }
 
 let pass = 0, fail = 0;
@@ -67,8 +61,6 @@ let { window: w1, d: d1 } = await boot(false);
 check("a visit with no interaction writes nothing", sharedStorage.getItem("ntxmtb-filters"), null);
 check("region defaults to All", activeOf(d1, "filter"), ["all"]);
 check("difficulty defaults to All", activeOf(d1, "difficulty"), ["all"]);
-click(d1.querySelector('[data-view="list"]'), w1);
-await new Promise((r) => setTimeout(r, 150));
 const rowsAll = d1.querySelectorAll(".trail-row").length;
 click(d1.querySelector('[data-difficulty="expert"]'), w1);
 click(d1.querySelector('[data-filter="Fort Worth"]'), w1);
@@ -85,7 +77,7 @@ check("search persisted", saved.search, "park");
 const rowsFiltered = d1.querySelectorAll(".trail-row").length;
 
 console.log("\n=== load 2: simulate reload ===");
-const { d: d2, initialView: view2 } = await boot();
+const { d: d2 } = await boot();
 check("region restored as active", activeOf(d2, "filter"), ["Fort Worth"]);
 check("difficulty restored as active", activeOf(d2, "difficulty"), ["expert"]);
 check("status restored as active", activeOf(d2, "status-filter"), ["rideable"]);
@@ -94,24 +86,15 @@ check("clear button visible for restored search", d2.querySelector("#search-clea
 check("row count matches the filtered list, not the full one", d2.querySelectorAll(".trail-row").length, rowsFiltered);
 check("and is not the unfiltered count", d2.querySelectorAll(".trail-row").length !== rowsAll, true);
 
-console.log("\n=== view persists ===");
-// Both boots above ended on the list (the harness switched to it), so that is
-// genuinely the last view the "user" left in.
-check("saved payload records the list", JSON.parse(sharedStorage.getItem("ntxmtb-filters")).view, "list");
-const { window: wv, d: dv, initialView: viewList } = await boot(false);
-check("reload reopens on the list, not the map default", viewList, "list");
-
-// Now leave on the map and confirm that round-trips too.
-click(dv.querySelector('[data-view="map"]'), wv);
-check("saved payload records the map", JSON.parse(sharedStorage.getItem("ntxmtb-filters")).view, "map");
-const { initialView: viewMap } = await boot(false);
-check("reload reopens on the map", viewMap, "map");
+console.log("\n=== no view is saved any more ===");
+check("saved payload carries no view", "view" in JSON.parse(sharedStorage.getItem("ntxmtb-filters")), false);
 
 console.log("\n=== stale / corrupt values are ignored ===");
-store.set("ntxmtb-filters", JSON.stringify({ regions: ["Atlantis"], status: "bogus", difficulty: "legendary", search: 42, view: "hologram" }));
-const { initialView: view3 } = await boot(false);
-check("unknown view falls back to the map default", view3, "map");
+// A returning visitor may still have a `view` saved from before 2026-12-15.
+store.set("ntxmtb-filters", JSON.stringify({ regions: ["Atlantis"], status: "bogus", difficulty: "legendary", search: 42, view: "list" }));
 const { d: d3 } = await boot();
+check("an old saved view leaves both map and list showing",
+  [d3.querySelector("#trail-map").classList.contains("hidden"), d3.querySelector("#trail-groups").classList.contains("hidden")], [false, false]);
 check("unknown region dropped", activeOf(d3, "filter"), ["all"]);
 check("unknown status falls back to all", activeOf(d3, "status-filter"), ["all"]);
 check("unknown difficulty falls back to all", activeOf(d3, "difficulty"), ["all"]);

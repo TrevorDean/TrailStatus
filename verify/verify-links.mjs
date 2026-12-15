@@ -26,7 +26,6 @@ await import("./script-links-test.mjs");
 await new Promise((r) => setTimeout(r, 400));
 
 const d = window.document;
-d.querySelector('[data-view="list"]').dispatchEvent(new window.Event("click", { bubbles: true }));
 await new Promise((r) => setTimeout(r, 200));
 
 const rows = [...d.querySelectorAll(".trail-row")];

@@ -44,7 +44,6 @@ await new Promise((r) => setTimeout(r, 400));
 // The map is the default view, so no .trail-row exists until the list is
 // selected. Without this click every row check below silently finds nothing.
 const d = window.document;
-d.querySelector('[data-view="list"]').dispatchEvent(new window.Event("click", { bubbles: true }));
 await new Promise((r) => setTimeout(r, 100));
 
 const rows = d.querySelectorAll(".trail-row");
@@ -69,7 +68,6 @@ for (const name of ["Quanah Hill", "Big Cedar Wilderness Trails", "Cameron Park"
 }
 
 // --- map view: marker tooltips + detail popups ---
-d.querySelector('[data-view="map"]').dispatchEvent(new window.Event("click", { bubbles: true }));
 await new Promise((r) => setTimeout(r, 300));
 
 console.log("\n=== MAP MARKER HOVER (should be name + miles + climb, NO status) ===");

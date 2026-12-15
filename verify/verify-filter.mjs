@@ -47,7 +47,6 @@ for (const b of ["beginner", "intermediate", "expert"]) {
 }
 
 // The site now opens on the map, so the list must be selected before counting rows.
-d.querySelector('[data-view="list"]').dispatchEvent(new window.Event("click", { bubbles: true }));
 console.log("\n--- LIST VIEW ---");
 for (const mode of ["all", "beginner", "intermediate", "expert"]) {
   d.querySelector(`[data-difficulty="${mode}"]`).dispatchEvent(new window.Event("click", { bubbles: true }));
@@ -67,7 +66,6 @@ for (const mode of ["all", "beginner", "intermediate", "expert"]) {
 }
 
 console.log("\n--- MAP VIEW (markers should thin too) ---");
-d.querySelector('[data-view="map"]').dispatchEvent(new window.Event("click", { bubbles: true }));
 await new Promise((r) => setTimeout(r, 200));
 for (const mode of ["all", "expert", "beginner"]) {
   d.querySelector(`[data-difficulty="${mode}"]`).dispatchEvent(new window.Event("click", { bubbles: true }));

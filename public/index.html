@@ -28,13 +28,6 @@
 
     <main>
       <section class="controls" aria-label="Trail filters">
-        <div class="search-wrap view-toggle-wrap">
-          <label>View</label>
-          <div class="segments" role="group" aria-label="Choose view">
-            <button type="button" data-view="list">List</button>
-            <button class="active" type="button" data-view="map">Map</button>
-          </div>
-        </div>
         <div class="search-wrap search-field-wrap">
           <label for="trail-search">Search Trails or City</label>
           <div class="search-input-wrap">
@@ -76,10 +69,12 @@
         </div>
       </section>
 
-      <section id="trail-groups" class="trail-groups hidden" aria-live="polite"></section>
+      <!-- One page, no view switcher (2026-12-15): the map on top, the list
+           under it, then the two link sections, collapsed until opened. -->
       <div id="trail-map" class="trail-map" aria-label="Map of trails with current status"></div>
+      <section id="trail-groups" class="trail-groups" aria-live="polite"></section>
 
-      <section class="manual-checks" aria-labelledby="manual-heading">
+      <section class="manual-checks collapsed" aria-labelledby="manual-heading">
         <h2 id="manual-heading">Trail Organization Links</h2>
         <div class="org-card">
           <span class="org-name">Barber Hills Trail Association</span>
@@ -138,7 +133,7 @@
         </div>
       </section>
 
-      <section class="manual-checks" aria-labelledby="community-heading">
+      <section class="manual-checks collapsed" aria-labelledby="community-heading">
         <h2 id="community-heading">Community Links</h2>
         <div class="org-card">
           <span class="org-name">Friends at the Trails (Tyler)</span>

@@ -1,20 +1,38 @@
+// The page layout since 2026-12-15: no view switcher; the map on top and the
+// list under it, both drawn on load; then the Trail Organization and Community
+// link sections, collapsed until their heading is clicked.
+// (Replaces the old default-view check, which pinned the List/Map toggle.)
+// Exits NON-ZERO on failure.
 import { JSDOM } from "jsdom";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const html = readFileSync("public/index.html", "utf8");
 
-// --- static markup check: no flash of the wrong view before JS runs ---
-const pre = new JSDOM(html).window.document;
+let pass = 0, fail = 0;
+const check = (label, got, want) => {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  ok ? pass++ : fail++;
+  console.log(`  ${ok ? "OK  " : "FAIL"} ${label}${ok ? "" : `  got=${JSON.stringify(got)} want=${JSON.stringify(want)}`}`);
+};
+
 console.log("=== markup before JS ===");
-console.log("  active view button :", pre.querySelector("[data-view].active")?.dataset.view);
-console.log("  #trail-groups hidden:", pre.querySelector("#trail-groups").classList.contains("hidden"));
-console.log("  #trail-map hidden   :", pre.querySelector("#trail-map").classList.contains("hidden"));
+const pre = new JSDOM(html).window.document;
+check("no view switcher", pre.querySelectorAll("[data-view]").length, 0);
+const mapEl = pre.querySelector("#trail-map");
+const listEl = pre.querySelector("#trail-groups");
+check("map comes before the list",
+  !!(mapEl.compareDocumentPosition(listEl) & mapEl.ownerDocument.defaultView.Node.DOCUMENT_POSITION_FOLLOWING), true);
+check("neither is hidden", [mapEl.classList.contains("hidden"), listEl.classList.contains("hidden")], [false, false]);
+const links = [...pre.querySelectorAll(".manual-checks")];
+check("two link sections, both after the list",
+  links.map((s) => !!(listEl.compareDocumentPosition(s) & 4)), [true, true]);
+check("both link sections start collapsed", links.map((s) => s.classList.contains("collapsed")), [true, true]);
 
 const dom = new JSDOM(html, { runScripts: "outside-only", url: "http://localhost:8788/" });
 const { window } = dom;
-const captured = { markers: 0, invalidate: 0 };
+const captured = { markers: 0 };
 window.L = {
-  map: () => { const m = { setView: () => m, addLayer: () => m, fitBounds: () => m, invalidateSize: () => { captured.invalidate++; return m; }, on: () => m }; return m; },
+  map: () => { const m = { setView: () => m, addLayer: () => m, fitBounds: () => m, invalidateSize: () => m, on: () => m }; return m; },
   tileLayer: () => { const t = { addTo: () => t }; return t; },
   layerGroup: () => { const g = { addTo: () => g, clearLayers: () => { captured.markers = 0; }, addLayer: () => { captured.markers++; return g; } }; return g; },
   divIcon: () => ({}),
@@ -37,33 +55,22 @@ await new Promise((r) => setTimeout(r, 500));
 
 const d = window.document;
 console.log("\n=== after load ===");
-console.log("  active view button :", d.querySelector("[data-view].active")?.dataset.view);
-console.log("  #trail-groups hidden:", d.querySelector("#trail-groups").classList.contains("hidden"));
-console.log("  #trail-map hidden   :", d.querySelector("#trail-map").classList.contains("hidden"));
-console.log("  markers drawn       :", captured.markers);
-console.log("  invalidateSize calls:", captured.invalidate);
+check("list rows drawn", d.querySelectorAll(".trail-row").length > 0, true);
+check("map markers drawn", captured.markers > 0, true);
 
-// --- switching to list must still work ---
-d.querySelector('[data-view="list"]').dispatchEvent(new window.Event("click", { bubbles: true }));
-await new Promise((r) => setTimeout(r, 200));
-console.log("\n=== after clicking List ===");
-console.log("  active view button :", d.querySelector("[data-view].active")?.dataset.view);
-console.log("  rows rendered      :", d.querySelectorAll(".trail-row").length);
-console.log("  #trail-map hidden  :", d.querySelector("#trail-map").classList.contains("hidden"));
+console.log("\n=== a filter thins both ===");
+const rowsBefore = d.querySelectorAll(".trail-row").length;
+const markersBefore = captured.markers;
+d.querySelector('[data-difficulty="expert"]').dispatchEvent(new window.Event("click", { bubbles: true }));
+check("fewer list rows", d.querySelectorAll(".trail-row").length < rowsBefore, true);
+check("fewer map markers", captured.markers < markersBefore, true);
 
-// --- and back to map ---
-d.querySelector('[data-view="map"]').dispatchEvent(new window.Event("click", { bubbles: true }));
-await new Promise((r) => setTimeout(r, 200));
-console.log("\n=== back to Map ===  markers:", captured.markers, "| map hidden:", d.querySelector("#trail-map").classList.contains("hidden"));
+console.log("\n=== the expander opens a link section ===");
+const orgs = d.querySelector(".manual-checks");
+orgs.querySelector("h2").dispatchEvent(new window.Event("click", { bubbles: true }));
+check("clicking the heading expands it", orgs.classList.contains("collapsed"), false);
+orgs.querySelector("h2").dispatchEvent(new window.Event("click", { bubbles: true }));
+check("clicking again collapses it", orgs.classList.contains("collapsed"), true);
 
-// --- Erwin Park Skill Park: override with NO stats data ---
-d.querySelector('[data-view="list"]').dispatchEvent(new window.Event("click", { bubbles: true }));
-await new Promise((r) => setTimeout(r, 200));
-const erwin = [...d.querySelectorAll(".trail-row")].find((r) => r.querySelector(".trail-name").textContent.trim() === "Erwin Park Skill Park");
-console.log("\n=== Erwin Park Skill Park (override, no stats) ===");
-console.log("  difficulty cell:", `"${erwin.querySelector(".trail-difficulty").textContent}"`);
-console.log("  has stats tooltip:", !!erwin.querySelector(".trail-stats-tip"), "(expected false — no sub-trail data)");
-d.querySelector('[data-difficulty="intermediate"]').dispatchEvent(new window.Event("click", { bubbles: true }));
-const shows = [...d.querySelectorAll(".trail-row")].some((r) => r.querySelector(".trail-name").textContent.trim() === "Erwin Park Skill Park");
-console.log("  appears under Intermediate filter:", shows);
-console.log("  rows with an em dash now:", [...d.querySelectorAll(".trail-difficulty")].filter((c) => c.textContent === "—").length);
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

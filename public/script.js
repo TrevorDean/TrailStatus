@@ -56,13 +56,9 @@ let forecast = { times: [], weather: {} };
 // Empty until loadPredictions() resolves, and stays empty if it fails; every
 // reader goes through predictionInfo(), which returns null and renders nothing.
 let predictions = { bandHours: null, predictions: {} };
-// The view a FIRST-TIME visitor opens on; afterwards the saved view wins.
-// index.html's markup (active button, hidden classes) must match this, or
-// first-time visitors get a flash of the wrong view before JS runs.
-const DEFAULT_VIEW = "map";
-let currentView = DEFAULT_VIEW;
-// Resolved by restoreFilters() before the first setView() call.
-let startView = DEFAULT_VIEW;
+// There is no view switcher since 2026-12-15: the map and the list are one
+// page, map on top, and every render draws both. A `view` left in a returning
+// visitor's saved filters is simply ignored.
 const collapsedSections = new Set();
 // Trail keys whose mobile stats panel is expanded. Deliberately in memory only,
 // like collapsedSections — this is transient "look at this one" state, not a
@@ -76,13 +72,12 @@ function saveFavorites() {
 }
 
 // --- Filter persistence -----------------------------------------------------
-// View, region, status, difficulty and search all survive a reload, so a
-// returning rider keeps the area and grade they ride, and the view they left in.
+// Region, status, difficulty and search all survive a reload, so a returning
+// rider keeps the area and grade they ride.
 const FILTERS_KEY = 'ntxmtb-filters';
 
 function saveFilters() {
   localStorage.setItem(FILTERS_KEY, JSON.stringify({
-    view: currentView,
     regions: [...activeFilters],
     status: activeStatusFilter,
     difficulty: activeDifficulty,
@@ -118,7 +113,6 @@ function restoreFilters() {
     if (statusFilterButtons.some((b) => b.dataset.statusFilter === saved.status)) activeStatusFilter = saved.status;
     if (difficultyButtons.some((b) => b.dataset.difficulty === saved.difficulty)) activeDifficulty = saved.difficulty;
     if (typeof saved.search === "string") searchEl.value = saved.search;
-    if (viewButtons.some((b) => b.dataset.view === saved.view)) startView = saved.view;
   }
   syncFilterControls();
 }
@@ -208,9 +202,11 @@ function getVisibleTrails() {
   });
 }
 
-function renderCurrentView() {
-  if (currentView === "map") renderMap();
-  else render();
+// Both views are always on the page. `fit` is passed to renderMap(): false
+// keeps a map the visitor has already panned where they left it.
+function renderCurrentView(fit = true) {
+  renderMap(fit);
+  render();
 }
 
 function render() {
@@ -861,10 +857,9 @@ async function loadWeather() {
   } catch (error) {
     return;
   }
-  // Not renderCurrentView(): that refits the map bounds, and weather arriving a
-  // moment after status must not yank a map the visitor may already have moved.
-  if (currentView === "map") renderMap(false);
-  else render();
+  // No refit: weather arriving a moment after status must not yank a map the
+  // visitor may already have moved.
+  renderCurrentView(false);
 }
 
 // Same contract as loadWeather(): parallel, never awaited, silent on failure.
@@ -878,40 +873,19 @@ async function loadPredictions() {
   } catch (error) {
     return;
   }
-  if (currentView === "map") renderMap(false);
-  else render();
+  renderCurrentView(false);
 }
 
-const viewButtons = [...document.querySelectorAll("[data-view]")];
-
-// Single path for switching views, used by the buttons and by the initial
-// render, so the default view can't drift out of step with the toggle state.
-function setView(view) {
-  currentView = view;
-  viewButtons.forEach((b) => b.classList.toggle("active", b.dataset.view === view));
-  const isMap = view === "map";
-  groupsEl.classList.toggle("hidden", isMap);
-  mapEl.classList.toggle("hidden", !isMap);
-  if (isMap) {
-    ensureMap();
-    // let the container get its dimensions before Leaflet measures it
-    requestAnimationFrame(() => {
-      map.invalidateSize();
-      renderMap();
-    });
-  } else {
-    render();
-  }
-}
-
-viewButtons.forEach((button) => {
-  button.addEventListener("click", () => {
-    setView(button.dataset.view);
-    // Saved here rather than inside setView(), so the initial render doesn't
-    // write storage for a visitor who never touches a control.
-    saveFilters();
+// First draw: the list at once, the map once its container has been laid out,
+// since Leaflet measures it.
+function initialRender() {
+  render();
+  ensureMap();
+  requestAnimationFrame(() => {
+    map.invalidateSize();
+    renderMap();
   });
-});
+}
 
 filterButtons.forEach((button) => {
   button.addEventListener("click", () => {
@@ -967,7 +941,7 @@ searchClearEl.addEventListener("click", () => {
   renderCurrentView();
 });
 restoreFilters(); // before the first render, so it draws the saved selection
-setView(startView); // saved view if there is one, otherwise DEFAULT_VIEW
+initialRender();
 loadStatuses();
 loadWeather(); // in parallel, deliberately not awaited by loadStatuses()
 loadPredictions(); // likewise

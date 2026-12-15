@@ -75,7 +75,6 @@ async function boot(predictionsResponder) {
   await import(`./script-predictions-${bootCount}.mjs`);
   await new Promise((r) => setTimeout(r, 400));
   const d = window.document;
-  d.querySelector('[data-view="list"]').dispatchEvent(new window.Event("click", { bubbles: true }));
   await new Promise((r) => setTimeout(r, 200));
   return { window, d, popups };
 }
@@ -118,7 +117,6 @@ console.log("=== estimates present ===");
   check("and adds no grid cell", cellsOf(rowFor(d, CLOSED)).length, cellsOf(rowFor(d, PLAIN)).length);
   check("heading still matches the row", d.querySelector(".trail-heading").children.length, cellsOf(rowFor(d, CLOSED)).length);
 
-  d.querySelector('[data-view="map"]').dispatchEvent(new w.Event("click", { bubbles: true }));
   await new Promise((r) => setTimeout(r, 300));
   const latest = popups.slice(-TRAILS.length);
   const popupFor = (key) => latest.find((p) => p.includes(`href="${TRAILS.find((t) => t.key === key).url}"`));

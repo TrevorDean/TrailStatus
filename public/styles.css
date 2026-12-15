@@ -1165,6 +1165,11 @@ main {
   z-index: 0;
 }
 
+/* The list follows the map on the same page (no view switcher since 2026-12-15). */
+.trail-map + .trail-groups {
+  margin-top: 32px;
+}
+
 /* status-colored marker dots (saturated versions of the status pills) */
 .trail-marker {
   display: block;

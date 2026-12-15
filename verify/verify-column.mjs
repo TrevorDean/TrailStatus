@@ -27,7 +27,6 @@ await new Promise((r) => setTimeout(r, 400));
 
 const d = window.document;
 // The site opens on the map now, so select the list before inspecting rows.
-d.querySelector('[data-view="list"]').dispatchEvent(new window.Event("click", { bubbles: true }));
 await new Promise((r) => setTimeout(r, 200));
 const css = readFileSync("public/styles.css", "utf8");
 const gridCols = (css.match(/grid-template-columns: minmax\(80px[^;]*/g) || []).map((s) => s.split(" ").length - 1);
