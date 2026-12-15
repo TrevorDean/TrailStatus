@@ -851,7 +851,22 @@ async function loadStatuses() {
     );
   }
 
+  updateOpenCount();
   renderCurrentView();
+}
+
+// The live line under the title: "34 of 58 trails open", counted over every
+// trailhead (filters do not change it). "Open" is the open bucket only —
+// caution is not counted. With no real status at all (the feed is down), it
+// says so rather than claiming none are open.
+function updateOpenCount() {
+  const el = document.getElementById("open-count");
+  if (!el) return;
+  const buckets = trails.map((t) => statusBucket(statuses[t.key]?.status || ""));
+  const known = buckets.filter((b) => b === "open" || b === "caution" || b === "closed").length;
+  const open = buckets.filter((b) => b === "open").length;
+  el.textContent = known ? `${open} of ${trails.length} trails open` : "Status feed unavailable";
+  el.closest(".title-live")?.classList.toggle("title-live-down", !known);
 }
 
 // Weather is fetched separately from status and never awaited by it: a forecast

@@ -37,6 +37,8 @@
         <!-- The space between the spans keeps the heading's text (and what a
              screen reader announces) "North Texas MTB Trail Status". -->
         <h1><span class="title-kicker">North Texas MTB</span> <span class="title-main">Trail Status</span></h1>
+        <!-- Filled by updateOpenCount() in script.js once statuses load. -->
+        <p class="title-live"><span class="live-dot" aria-hidden="true"></span><span id="open-count">Loading trails…</span></p>
         <button id="info-btn" class="info-btn" type="button" aria-label="About trail status">ⓘ Info</button>
         <button id="donate-btn" class="info-btn" type="button" aria-label="Donate">$ Donate</button>
         <!-- Hidden until the Resend sending domain is verified and RESEND_API_KEY is

@@ -128,6 +128,15 @@ console.log("=== estimates present ===");
   check("the muddy trail's popup carries the note", /stays Open even when wet/.test(popupFor(MUDDY) || ""), true);
 }
 
+console.log("\n=== the live count under the title ===");
+{
+  const { d } = await boot(() => ({ ok: true, json: async () => PREDICTIONS }));
+  // Open bucket only: OPEN, REOPENED, PLAIN, MUDDY, DRIED and Oak Cliff.
+  check("counts open trails over the whole network",
+    d.getElementById("open-count").textContent, `6 of ${TRAILS.length} trails open`);
+  check("and looks live", d.querySelector(".title-live").classList.contains("title-live-down"), false);
+}
+
 console.log("\n=== one tooltip per date ===");
 {
   // Oak Cliff's old date sat inside BOTH its updatedNote tooltip and the

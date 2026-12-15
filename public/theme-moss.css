@@ -83,19 +83,68 @@ h1 {
   max-width: 900px;
 }
 
-/* Title: a small mono kicker over "Trail Status" on a lime block, after the
-   Mossforge sample (owner's pick, 2026-12-15). */
+/* Title: "North Texas MTB" at about 75% of "Trail Status" (0.86em of the h1
+   = 0.75 x 1.15em), over "Trail Status" on a lime block, after the Mossforge
+   sample (owner's picks, 2026-12-15). Manrope, not the mono labels: spaced
+   mono at this size runs far wider than the title. */
 .title-kicker {
-  color: var(--muted);
+  color: var(--moss);
   display: block;
-  font-family: var(--font-mono);
-  font-size: clamp(0.72rem, 1.4vw, 0.9rem);
-  font-weight: 600;
-  letter-spacing: 0.2em;
+  font-size: 0.86em;
+  font-weight: 800;
+  letter-spacing: -0.03em;
   line-height: 1;
-  margin: 0 0 14px 2px;
+  margin: 0 0 10px 0.04em;
+}
+
+/* The live line under the title box: a lime dot, like an open trail's map
+   marker, and "34 of 58 trails open". Inset to line up with the text inside
+   the lime box rather than its edge. */
+.title-live {
+  align-items: center;
+  color: var(--evergreen);
+  display: flex;
+  font-family: var(--font-mono);
+  font-size: clamp(0.8rem, 1.3vw, 0.95rem);
+  font-weight: 600;
+  gap: 12px;
+  letter-spacing: 0.12em;
+  margin: -4px 0 24px 0.4rem;
   text-transform: uppercase;
 }
+
+.live-dot {
+  background: var(--lime);
+  border: 2px solid var(--evergreen);
+  border-radius: 999px;
+  flex: 0 0 auto;
+  height: 16px;
+  position: relative;
+  width: 16px;
+}
+
+/* A slow ring, so the dot reads as live. Off for reduced motion. */
+.live-dot::after {
+  animation: live-pulse 2.4s ease-out infinite;
+  border: 2px solid var(--lime);
+  border-radius: 999px;
+  content: "";
+  inset: -2px;
+  position: absolute;
+}
+
+@keyframes live-pulse {
+  from { opacity: 0.9; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.2); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot::after { animation: none; opacity: 0; }
+}
+
+/* Feed down: a grey dot and no pulse, so it never looks live when it isn't. */
+.title-live-down .live-dot { background: var(--unknown-fill); }
+.title-live-down .live-dot::after { animation: none; opacity: 0; }
 
 .title-main {
   background: var(--lime);

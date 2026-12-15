@@ -57,6 +57,10 @@ const d = window.document;
 console.log("\n=== after load ===");
 check("list rows drawn", d.querySelectorAll(".trail-row").length > 0, true);
 check("map markers drawn", captured.markers > 0, true);
+// This harness serves an empty status feed: the live line must not claim
+// "0 of 58 trails open".
+check("an empty feed says so under the title", d.getElementById("open-count").textContent, "Status feed unavailable");
+check("...with the dot greyed", d.querySelector(".title-live").classList.contains("title-live-down"), true);
 
 console.log("\n=== a filter thins both ===");
 const rowsBefore = d.querySelectorAll(".trail-row").length;
