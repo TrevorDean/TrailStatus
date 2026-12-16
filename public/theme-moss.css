@@ -36,18 +36,20 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+/* The faint drafting grid covers the whole page (owner, 2026-12-15) and
+   scrolls with it; the header is transparent so the grid runs on unbroken. */
 body {
-  background: var(--cream);
-  font-family: var(--font-sans);
-}
-
-/* ---- Header: cream paper on a faint drafting grid, evergreen type ---- */
-.site-header {
   background-color: var(--cream);
   background-image:
     linear-gradient(rgba(27, 52, 43, 0.05) 1px, transparent 1px),
     linear-gradient(90deg, rgba(27, 52, 43, 0.05) 1px, transparent 1px);
   background-size: 56px 56px;
+  font-family: var(--font-sans);
+}
+
+/* ---- Header: evergreen type on the page grid ---- */
+.site-header {
+  background: transparent; /* the page grid shows through */
   border-bottom: 1px solid var(--line);
   color: var(--evergreen);
   min-height: 0;
