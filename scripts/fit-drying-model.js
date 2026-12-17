@@ -527,8 +527,14 @@ function practiceClosing(trails, records, close, starts) {
     console.log("\nNothing written. Re-run with --write to emit public/drying-params.js.");
     return;
   }
+  // The day the DATA ends, not the day this ran. The weekly review fits a backup
+  // copy (--db) that stops at its 09:02 UTC export, and the next grade starts at
+  // fittedAt: stamping "today" on a copy from yesterday would leave the hours in
+  // between graded by nobody. On the live archive the two are the same day.
+  let dataEnd = 0;
+  for (const w of archive.weather) if (w.hour_ts > dataEnd) dataEnd = w.hour_ts;
   const out = {
-    fittedAt: new Date().toISOString().slice(0, 10),
+    fittedAt: new Date((dataEnd || Date.now() / 1000) * 1000).toISOString().slice(0, 10),
     episodes: eps.length,
     variant: winner.params.variant,
     tBase: winner.params.tBase,

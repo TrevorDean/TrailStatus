@@ -9,7 +9,7 @@
 // Exits NON-ZERO on failure, like verify-rain-history.
 import { simulate, predictReopen, predictClose, wasWetted, snapToWindow, localHour, drainTime } from "../drying-model.js";
 import { DRYING_PARAMS } from "../public/drying-params.js";
-import { predictTrail, closureStarts, logRows } from "../predictions.js";
+import { predictTrail, closureStarts, logRows, predictionsDue, packObservations, unpackObservations, freshReadFrom } from "../predictions.js";
 import { shapePredictionForecast } from "../public/weather.js";
 import { TRAILS } from "../public/trails.js";
 
@@ -256,6 +256,40 @@ console.log("\n=== the prediction log ===");
   check("a close warning keeps the status it was made against", got[1].slice(2, 7), ["forecast", "Caution", null, null, 600]);
   check("'Due to reopen' is flagged overdue", got[2][7], 1);
   check("a missing status is NULL, not a guess", got[3][3], null);
+}
+
+console.log("\n=== predictionsDue: once per clock hour ===");
+{
+  const at = (iso) => Date.parse(iso) / 1000;
+  check("no earlier run: due at once", predictionsDue(null, at("2026-12-17T03:02:00Z")), true);
+  check("too early in the hour (the rain hour may not be in yet)", predictionsDue("2026-12-17T02:10:00Z", at("2026-12-17T03:05:00Z")), false);
+  check("first tick past :08 is due", predictionsDue("2026-12-17T02:10:00Z", at("2026-12-17T03:10:00Z")), true);
+  check("already ran this hour", predictionsDue("2026-12-17T03:10:00Z", at("2026-12-17T03:55:00Z")), false);
+  check("a run in this hour's first minutes (first ever) does not block :10", predictionsDue("2026-12-17T03:02:00Z", at("2026-12-17T03:10:00Z")), true);
+  check("a missed hour is caught up on the next tick", predictionsDue("2026-12-17T01:10:00Z", at("2026-12-17T03:15:00Z")), true);
+}
+
+console.log("\n=== observation cache: the model sees exactly the rows a full read gives ===");
+{
+  const now = Date.parse("2026-12-17T03:10:00Z") / 1000;
+  const since = now - 10 * 24 * H;
+  const weather = [], rain = [];
+  for (let h = Math.ceil((since - 5 * H) / H) * H; h < now; h += H) {
+    weather.push({ trail_key: "a", hour_ts: h, precip_in: h % 7 ? 0 : 0.0123456789, et0_in: 0.004, soil_moist_0_1: h % 5 ? null : 0.31 });
+    if (h % 3) rain.push({ trail_key: "a", hour_ts: h, rain_in: h % 11 ? 0 : 0.37, source: h % 2 ? "mrms" : "nbm" });
+  }
+  const settled = Math.floor((now - 72 * H) / H) * H;
+  const cache = JSON.parse(JSON.stringify(packObservations(weather, rain, since, settled)));
+  check("a good cache: read D1 only from its end", freshReadFrom(cache, since + H, now + H), settled);
+  const back = unpackObservations(cache, since + H);
+  const want = (rows) => rows.filter((r) => r.hour_ts >= since + H && r.hour_ts < settled);
+  check("weather rows survive the round trip exactly", back.weather, want(weather));
+  check("rain rows survive the round trip exactly", back.rain, want(rain));
+  check("no cache: full read", freshReadFrom(null, since, now), since);
+  check("another version: full read", freshReadFrom({ ...cache, v: 99 }, since, now), since);
+  check("too old to reach the window: full read", freshReadFrom({ ...cache, until: since - H }, since, now), since);
+  check("starts after the window: full read", freshReadFrom({ ...cache, from: since + H }, since, now), since);
+  check("holds unsettled hours: full read", freshReadFrom({ ...cache, until: now - H }, since, now), since);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

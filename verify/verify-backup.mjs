@@ -2,7 +2,7 @@
 // file is dropped, and how a dump is judged against the live database.
 // No network, no D1, no gh. Exits non-zero on failure.
 import { keepSet, stripAlerts, KEEP_DAILY } from "../scripts/backup-prune.js";
-import { compare, fingerprint, ALERT_KEEP_DAYS } from "../scripts/backup-d1.js";
+import { compare, fingerprint, ALERT_KEEP_DAYS, incrementalCount, SETTLED_S } from "../scripts/backup-d1.js";
 import { createRequire } from "node:module";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -73,6 +73,21 @@ console.log("\n=== fingerprint of a SQLite file ===");
   check("in-place table: rows only", f.tables.trail_state, { rows: 1 });
   check("explicit indexes listed, automatic ones not", f.indexes, []);
   rmSync(dir, { recursive: true, force: true });
+}
+
+console.log("\n=== incremental live count for the big tables ===");
+{
+  const prev = { settled: { weather_hourly: { key: 1000, rows: 500 } } };
+  const inc = incrementalCount("weather_hourly", 5000, ["a", "b'c"], prev, false);
+  check("counts only rows after yesterday's settled point, by primary key",
+    inc?.sql, `SELECT COUNT(*) AS n FROM "weather_hourly" WHERE trail_key IN ('a','b''c') AND hour_ts > 1000 AND hour_ts <= 5000`);
+  check("adds yesterday's settled count", inc?.base, 500);
+  check("full count on Sundays / --full", incrementalCount("weather_hourly", 5000, ["a"], prev, true), null);
+  check("full count with no previous manifest", incrementalCount("weather_hourly", 5000, ["a"], null, false), null);
+  check("full count when yesterday had no settled point for the table", incrementalCount("rain_hourly", 5000, ["a"], prev, false), null);
+  check("full count for a small table", incrementalCount("status_events", 5000, ["a"], { settled: { status_events: { key: 1, rows: 1 } } }, false), null);
+  check("full count when the settled point is not behind the dump", incrementalCount("weather_hourly", 1000, ["a"], prev, false), null);
+  check("settled margin covers the 48 h catch-up and 46 h rain fill", SETTLED_S >= 48 * 3600, true);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

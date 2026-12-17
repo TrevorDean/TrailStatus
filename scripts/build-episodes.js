@@ -44,6 +44,14 @@ const HOUR = 3600;
 // costs nothing against the D1 quota. It wins over --remote.
 const dbArg = process.argv.indexOf("--db");
 let localDb = null;
+// When a --db copy's data ends: its newest heartbeat (one row, by primary key).
+// A copy restored from the daily backup stops at its 09:02 UTC export, and a
+// report read from it should say so.
+export function copyEndsAt() {
+  if (dbArg < 0) return null;
+  return query("SELECT ran_at FROM scrape_runs ORDER BY id DESC LIMIT 1")[0]?.ran_at ?? null;
+}
+
 export function query(sql, remote) {
   if (dbArg > 0) {
     if (!localDb) {

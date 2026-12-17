@@ -14,8 +14,9 @@
 // answer for those; a drying curve applied to a concert is confidently wrong.
 //
 // KV, not D1: the result is one small value replaced every hour, and D1's
-// write quota is account-wide (CLAUDE.md, the 2026-09-04 outage). Reads are
-// ~30k rows an hour from D1, well inside the free tier.
+// write quota is account-wide (CLAUDE.md, the 2026-09-04 outage). Reads were
+// ~30k rows an hour from D1 until 2026-12-17, when the settled part of the ten
+// days moved to a KV cache: now ~9k, plus the older read for long closures.
 
 import { TRAILS } from "./public/trails.js";
 import { DRYING_PARAMS } from "./public/drying-params.js";
@@ -33,7 +34,17 @@ const kvKey = (env) => env.PREDICTIONS_KEY || "trail_predictions";
 const HISTORY_DAYS = 10;      // spin-up: a full bucket drains well inside this
 const EVENTS_DAYS = 30;       // how far back to look for when a closure began
 const CLOSE_HORIZON_H = 48;   // only warn about a closure this close
-const REFRESH_S = 55 * 60;
+// Once per clock hour, on the first cron tick at least this far past the top of
+// it. By then the hour that just ended is in rain_hourly (MRMS publishes ~4 min
+// after the hour and the :05 tick writes it). This replaced a "55 minutes since
+// the last run" guard on 2026-12-17, which on a 5-minute cron crept a tick
+// earlier every hour and ran ~28 times a day instead of 24.
+const RUN_AFTER_S = 8 * 60;
+// Observed rows older than this are final: the weather archive's catch-up
+// reaches 48 h back and the NBM rain fill 46 h, and neither ever goes further.
+// Rows past it are kept in KV between runs (see OBS_CACHE below), so each run
+// reads only the newest three days from D1 instead of all ten.
+const SETTLED_H = 72;
 const SOIL_BASELINE = (72 + 10 * 24) * HOUR; // classifyClosure's look-back + soilRise's baseline
 
 // The moment each trail's CURRENT closure began: the first closed status after
@@ -136,10 +147,66 @@ export function predictTrail(trail, status, closedTs, observed, forecast, now, p
   return { basis: "unknown-status" };
 }
 
+// Whether this cron tick should run the predictions. Pure (verify/).
+export function predictionsDue(updatedAt, now) {
+  if (!updatedAt) return true;
+  const hourStart = Math.floor(now / HOUR) * HOUR;
+  if (now - hourStart < RUN_AFTER_S) return false;
+  return Date.parse(updatedAt) / 1000 < hourStart + RUN_AFTER_S;
+}
+
+// --- The observed-rows cache -------------------------------------------------
+// Every run needs the last ten days of weather_hourly and rain_hourly for all 58
+// trails, ~28k rows, and before 2026-12-17 read all of them from D1 every hour:
+// ~0.7M of a normal day's ~1.5M D1 reads. Rows older than SETTLED_H never change
+// (nothing writes that far back except a hand-run backfill — delete this KV key
+// after one), so each run now stores them in KV and the next reads only the
+// newer ones from D1. The model sees exactly the rows it saw before; only where
+// the old ones come from has changed. Anything wrong with the cache — missing,
+// unreadable, another version, or too old to reach the window — means a full
+// read from D1, which is the old behaviour.
+const OBS_CACHE_VERSION = 1;
+const obsKey = (env) => `${kvKey(env)}_obs`;
+
+// Compact: per trail, rows as arrays. Numbers survive a JSON round trip exactly.
+export function packObservations(weather, rain, from, until) {
+  const w = {}, r = {};
+  for (const x of weather) {
+    if (x.hour_ts >= from && x.hour_ts < until) (w[x.trail_key] ||= []).push([x.hour_ts, x.precip_in, x.et0_in, x.soil_moist_0_1]);
+  }
+  for (const x of rain) {
+    if (x.hour_ts >= from && x.hour_ts < until) (r[x.trail_key] ||= []).push([x.hour_ts, x.rain_in, x.source]);
+  }
+  return { v: OBS_CACHE_VERSION, from, until, w, r };
+}
+
+export function unpackObservations(cache, from) {
+  const weather = [], rain = [];
+  for (const [trail_key, rows] of Object.entries(cache.w)) {
+    for (const [hour_ts, precip_in, et0_in, soil_moist_0_1] of rows) {
+      if (hour_ts >= from) weather.push({ trail_key, hour_ts, precip_in, et0_in, soil_moist_0_1 });
+    }
+  }
+  for (const [trail_key, rows] of Object.entries(cache.r)) {
+    for (const [hour_ts, rain_in, source] of rows) {
+      if (hour_ts >= from) rain.push({ trail_key, hour_ts, rain_in, source });
+    }
+  }
+  return { weather, rain };
+}
+
+// Where this run's D1 read must start: the cache's end when it covers `since`
+// onward, else `since` itself (a full read).
+export function freshReadFrom(cache, since, now) {
+  const ok = cache && cache.v === OBS_CACHE_VERSION && cache.w && cache.r &&
+    cache.from <= since && cache.until > since && cache.until <= now - SETTLED_H * HOUR;
+  return ok ? cache.until : since;
+}
+
 export async function recordPredictions(env, now = Date.now() / 1000) {
   if (!env.TRAIL_CACHE || !env.TRAIL_HISTORY) return { skipped: "no bindings" };
   const existing = await env.TRAIL_CACHE.get(kvKey(env), { type: "json" });
-  if (existing?.updatedAt && now - Date.parse(existing.updatedAt) / 1000 < REFRESH_S) return { skipped: "fresh" };
+  if (!predictionsDue(existing?.updatedAt, now)) return { skipped: "ran this hour" };
 
   const db = env.TRAIL_HISTORY;
   const eventsSince = new Date((now - EVENTS_DAYS * 24 * HOUR) * 1000).toISOString();
@@ -172,9 +239,17 @@ export async function recordPredictions(env, now = Date.now() / 1000) {
   // table, ~6M rows a day.
   const allKeys = TRAILS.map((t) => t.key);
   const allIn = allKeys.map(() => "?").join(",");
-  const [weather, rain, weatherOld, rainOld, fetched] = await Promise.all([
-    db.prepare(`SELECT trail_key, hour_ts, precip_in, et0_in, soil_moist_0_1 FROM weather_hourly WHERE trail_key IN (${allIn}) AND hour_ts >= ?`).bind(...allKeys, since).all(),
-    db.prepare(`SELECT trail_key, hour_ts, rain_in, source FROM rain_hourly WHERE trail_key IN (${allIn}) AND hour_ts >= ?`).bind(...allKeys, since).all(),
+  let cache = null;
+  try {
+    cache = await env.TRAIL_CACHE.get(obsKey(env), { type: "json" });
+  } catch (error) {
+    console.error(`observation cache unreadable, reading D1 in full: ${error.message}`);
+  }
+  const freshFrom = freshReadFrom(cache, since, now);
+  const cached = freshFrom > since ? unpackObservations(cache, since) : { weather: [], rain: [] };
+  const [weatherFresh, rainFresh, weatherOld, rainOld, fetched] = await Promise.all([
+    db.prepare(`SELECT trail_key, hour_ts, precip_in, et0_in, soil_moist_0_1 FROM weather_hourly WHERE trail_key IN (${allIn}) AND hour_ts >= ?`).bind(...allKeys, freshFrom).all(),
+    db.prepare(`SELECT trail_key, hour_ts, rain_in, source FROM rain_hourly WHERE trail_key IN (${allIn}) AND hour_ts >= ?`).bind(...allKeys, freshFrom).all(),
     olderKeys.length
       ? db.prepare(`SELECT trail_key, hour_ts, precip_in, et0_in, soil_moist_0_1 FROM weather_hourly WHERE trail_key IN (${inKeys}) AND hour_ts >= ? AND hour_ts < ?`).bind(...olderKeys, olderSince, since).all()
       : { results: [] },
@@ -184,10 +259,15 @@ export async function recordPredictions(env, now = Date.now() / 1000) {
     fetchPredictionPayload()
   ]);
   const forecast = shapePredictionForecast(fetched.payload, fetched.groups);
+  const weather = [...cached.weather, ...(weatherFresh.results || [])];
+  const rain = [...cached.rain, ...(rainFresh.results || [])];
+  // Built before mergeRain, which adds fields to the weather rows in place.
+  const settled = Math.floor((now - SETTLED_H * HOUR) / HOUR) * HOUR;
+  const nextCache = freshFrom === since || settled > cache.until ? packObservations(weather, rain, since, settled) : null;
 
   const rows = mergeRain(
-    [...(weatherOld.results || []), ...(weather.results || [])],
-    [...(rainOld.results || []), ...(rain.results || [])]
+    [...(weatherOld.results || []), ...weather],
+    [...(rainOld.results || []), ...rain]
   );
   const byTrail = {};
   for (const r of rows) (byTrail[r.trail_key] ||= []).push(r);
@@ -207,6 +287,16 @@ export async function recordPredictions(env, now = Date.now() / 1000) {
     predictions
   }));
 
+  // After the estimates are out, and swallowing its own failure: a cache that
+  // was not written only means the next run reads D1 in full.
+  if (nextCache) {
+    try {
+      await env.TRAIL_CACHE.put(obsKey(env), JSON.stringify(nextCache));
+    } catch (error) {
+      console.error(`observation cache not written: ${error.message}`);
+    }
+  }
+
   // After the KV write, and swallowing its own failure: the log exists to grade
   // the estimates, and must never cost visitors the estimates themselves.
   let logged = 0;
@@ -223,7 +313,11 @@ export async function recordPredictions(env, now = Date.now() / 1000) {
     console.error(`forecast snapshot failed: ${error.message}`);
     snapshot = { failed: error.message };
   }
-  return { written: Object.keys(predictions).length, logged, snapshot };
+  return {
+    written: Object.keys(predictions).length, logged, snapshot,
+    d1RowsRead: (weatherFresh.results?.length || 0) + (rainFresh.results?.length || 0),
+    cachedRows: cached.weather.length + cached.rain.length
+  };
 }
 
 // One forecast snapshot a day, taken by the first run at or after 12:00 UTC (6

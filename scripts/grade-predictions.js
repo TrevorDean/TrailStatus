@@ -36,7 +36,7 @@
 // Storms are the independent unit — every trail sees the same storm — so read
 // the counts per storm, not as 58 separate trials.
 
-import { query } from "./build-episodes.js";
+import { query, copyEndsAt } from "./build-episodes.js";
 import { TRAILS } from "../public/trails.js";
 import { DRYING_PARAMS } from "../public/drying-params.js";
 import { RAIN_AFTER_CLOSE_H, WET_LOOKBACK_H } from "../closure-classify.js";
@@ -61,6 +61,8 @@ const meta = Object.fromEntries(TRAILS.map((t) => [t.key, t]));
 // ---- Read the archive (read-only) ----
 const from = since - LOOK_BACK_D * DAY;
 console.log(`Grading ${day(since)} → ${day(until)}${arg("--since") ? "" : ` (since the last refit, ${DRYING_PARAMS.fittedAt})`}, ${arg("--db") ? `file ${arg("--db")}` : remote ? "REMOTE" : "local"} archive…`);
+const copyEnd = copyEndsAt();
+if (copyEnd) console.error(`Backup copy: its data ends ${copyEnd}. Anything later is graded next time (the next grade starts at the refit's data date, not after it).`);
 const logRows = query(`SELECT trail_key, made_at, basis, status, reopen_at, reopen_after, close_at, overdue FROM prediction_log WHERE made_at >= ${from} AND made_at < ${until} ORDER BY trail_key, made_at`, remote);
 const events = query(`SELECT trail_key, prev_status, status, reported_ts, observed_at FROM status_events WHERE observed_at >= '${new Date(from * 1000).toISOString()}' ORDER BY trail_key, observed_at`, remote);
 // rain_hourly is only keyed (trail_key, hour_ts), so this scans it — a few

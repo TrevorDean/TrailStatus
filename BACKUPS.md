@@ -49,7 +49,8 @@ scripts, so the code is reviewed and versioned here.
 
 1. **Check out** `TrevorDean/TrailStatus`, set up Node 24 (for `node:sqlite`),
    install `age` from apt and the npm dependencies (`wrangler`).
-2. **Export and check** — `node scripts/backup-d1.js --out ../out`:
+2. **Export and check** — `node scripts/backup-d1.js --out ../out --prev ../prev/manifest.json`
+   (the step before downloads the newest release's `manifest.json` into `prev/`):
    - `wrangler d1 export ntx-history --remote` twice: the main tables into
      `ntx-history-<stamp>.sql`, and the three `alert_*` tables on their own into
      `alerts-<stamp>.sql`.
@@ -59,6 +60,18 @@ scripts, so the code is reviewed and versioned here.
    - Counts every table in the scratch copy and in the **live** database, the live
      count taken only up to the dump's own newest key so rows written during the
      backup do not cause a false mismatch. Checks every live index is present.
+   - **The two big tables are counted incrementally** (since 2026-12-17). Counting
+     `weather_hourly` and `rain_hourly` live read every row, ~380k of the backup's
+     ~430k reads. The manifest now also records, under `settled`, how many rows the
+     dump held at or before a point **72 h before its newest hour** (nothing writes
+     further back than 48 h, except a hand-run backfill). The next day's check counts
+     live only the rows after yesterday's settled point — a primary-key range per
+     trail, a few thousand reads — and adds yesterday's settled count. If that does
+     not match the dump it **falls back to the full count**, and only a full-count
+     mismatch fails the run. **Sundays (UTC), `--full`, and any run without a usable
+     previous manifest count in full.** The console table's `counted` column says
+     which was used. Checked against live on 2026-12-17: identical totals at ~1,500
+     reads per table instead of 270k and 105k.
    - Writes `manifest.json`: when it ran, how long each export took
      (`exportSeconds`), and per file the tables, row counts, newest keys and
      indexes, plus the live counts it was checked against.
@@ -147,8 +160,8 @@ backup — but `private/` is copied only when this runs.
 
 ## Cost
 
-- **Reads**: the live row counts, ~0.45M D1 rows a day at today's
-  size; the free tier allows **5M a day, account-wide, reset at 00:00 UTC**.
+- **Reads**: the live row counts — ~0.05M D1 rows on an incremental day, ~0.45M on a
+  full-count day (Sundays) at today's size; the free tier allows **5M a day, account-wide, reset at 00:00 UTC**.
 
 ### The read budget — this one bit on 2026-12-12
 
@@ -163,13 +176,15 @@ What each thing costs, at the archive's size on 2026-12-12 (it grows):
 
 | What | D1 rows read |
 | --- | --- |
-| The Worker, all crons, a whole day | ~1.1M (~0.85M of it the hourly predictions) |
-| One daily backup (`backup-d1.js`) | ~0.45M — the live row counts; the export itself barely registers |
+| The Worker, all crons, a whole day | ~1.1M (~0.85M of it the hourly predictions); expected ~0.35M from 2026-12-17, when the predictions started caching settled weather rows in KV |
+| One daily backup (`backup-d1.js`) | ~0.45M with a full count (Sundays), ~0.05M incremental (other days, from 2026-12-17) — the live row counts; the export itself barely registers |
 | One `fit-drying-model.js --remote` | ~0.4M (all of `weather_hourly` and `rain_hourly`) |
 | One `grade-predictions.js --remote` | ~0.2M |
 | One restore drill (`verify-backup.sh`) | ~0.6M (a fit and a grade on live) |
 
-So a normal day is ~1.6M (about a third); a weekly review day ~2.2M. **Do not run more than one backup test, drill or
+So a normal day was ~1.6M (about a third) and a weekly review day ~2.2M; from 2026-12-17
+a normal day should be ~0.4–0.5M, and the review runs on `scripts/local-copy.sh`'s copy
+at no D1 cost. **Do not run more than one backup test, drill or
 refit-and-grade cycle in the same UTC day**, and check `rows_read_24h` in
 `npx wrangler d1 info ntx-history` first when doing anything heavy. A restored copy
 (`--db file.sqlite` on the fit and grader) costs no D1 reads at all — iterate on that.

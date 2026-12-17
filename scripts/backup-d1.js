@@ -44,6 +44,30 @@ export const KEYS = {
   d1_migrations: "id"
 };
 
+// The two big tables, keyed (trail_key, hour_ts). Counting them live up to the
+// dump's newest key reads every row — ~380k of the ~430k reads a backup cost
+// before 2026-12-17. Instead the manifest records how many rows the dump held at
+// or before a SETTLED point (72 h before its newest hour: nothing writes further
+// back than 48 h, except a hand-run backfill), and the next backup counts live
+// only the rows after yesterday's settled point — a primary-key range read per
+// trail, ~6k rows — and adds yesterday's settled count. If that disagrees with
+// the dump it falls back to the full count, and only a full-count mismatch fails
+// the run. Sundays (UTC) and --full always count in full.
+export const INCREMENTAL = ["weather_hourly", "rain_hourly"];
+export const SETTLED_S = 72 * 3600;
+
+// The live count to check a dump table against, given yesterday's manifest.
+// Returns the SQL for the cheap count and how to turn its result into a total,
+// or null when only a full count will do. Pure (verify-backup.mjs).
+export function incrementalCount(table, maxKey, trailKeys, prev, full) {
+  const s = prev?.settled?.[table];
+  if (full || !INCREMENTAL.includes(table) || !s || maxKey == null || !(s.key < maxKey) || !trailKeys.length) return null;
+  return {
+    sql: `SELECT COUNT(*) AS n FROM "${table}" WHERE trail_key IN (${trailKeys.map(sqlLit).join(",")}) AND hour_ts > ${s.key} AND hour_ts <= ${maxKey}`,
+    base: s.rows
+  };
+}
+
 const sqlLit = (v) => (typeof v === "number" ? String(v) : `'${String(v).replace(/'/g, "''")}'`);
 
 // Row count and newest key for every table in a SQLite file. Shared with
@@ -125,6 +149,16 @@ if (process.argv[1]?.endsWith("backup-d1.js")) {
 
   const files = {};
   const timings = {};
+  const settled = {};
+  const trailKeys = {};
+  const prevIdx = process.argv.indexOf("--prev");
+  let prev = null;
+  try {
+    if (prevIdx > 0) prev = JSON.parse(readFileSync(process.argv[prevIdx + 1], "utf8"));
+  } catch (error) {
+    console.log(`No usable previous manifest (${error.message}): counting every table in full.`);
+  }
+  const full = process.argv.includes("--full") || new Date().getUTCDay() === 0;
   for (const [name, tables] of [["ntx-history", main], ["alerts", personal]]) {
     if (!tables.length) continue;
     const sql = join(dir, `${name}-${stamp}.sql`);
@@ -133,6 +167,20 @@ if (process.argv[1]?.endsWith("backup-d1.js")) {
     const scratch = join(dir, `.${name}.sqlite`);
     loadIntoScratch(sql, scratch);
     files[name] = { file: `${name}-${stamp}.sql`, tables, ...fingerprint(scratch) };
+    // For tomorrow's incremental check (INCREMENTAL above), read from the dump:
+    // rows at or before the settled point, and which trails the table holds.
+    {
+      const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite");
+      const sdb = new DatabaseSync(scratch, { readOnly: true });
+      for (const t of INCREMENTAL.filter((x) => tables.includes(x))) {
+        const maxKey = files[name].tables[t]?.maxKey;
+        if (maxKey == null) continue;
+        const key = maxKey - SETTLED_S;
+        settled[t] = { key, rows: sdb.prepare(`SELECT COUNT(*) AS n FROM "${t}" WHERE hour_ts <= ${key}`).get().n };
+        trailKeys[t] = sdb.prepare(`SELECT DISTINCT trail_key FROM "${t}" ORDER BY trail_key`).all().map((r) => r.trail_key);
+      }
+      sdb.close();
+    }
     rmSync(scratch, { force: true });
     if (files[name].integrity !== "ok") throw new Error(`${name}: integrity_check said ${files[name].integrity}`);
   }
@@ -142,9 +190,15 @@ if (process.argv[1]?.endsWith("backup-d1.js")) {
   const live = {};
   for (const f of Object.values(files)) {
     for (const [t, d] of Object.entries(f.tables)) {
+      const inc = incrementalCount(t, d.maxKey, trailKeys[t] || [], prev, full);
+      if (inc) {
+        const rows = inc.base + remote(inc.sql)[0].n;
+        if (rows === d.rows) { live[t] = { rows, counted: "incremental" }; continue; }
+        console.log(`${t}: incremental count ${rows} vs dump ${d.rows}; counting in full`);
+      }
       const k = KEYS[t];
       const where = k && d.maxKey != null ? ` WHERE ${k} <= ${sqlLit(d.maxKey)}` : "";
-      live[t] = { rows: remote(`SELECT COUNT(*) AS n FROM "${t}"${where}`)[0].n };
+      live[t] = { rows: remote(`SELECT COUNT(*) AS n FROM "${t}"${where}`)[0].n, counted: "full" };
     }
   }
 
@@ -162,10 +216,11 @@ if (process.argv[1]?.endsWith("backup-d1.js")) {
     alertKeepDays: ALERT_KEEP_DAYS,
     files: Object.fromEntries(Object.entries(files).map(([k, f]) => [k, { file: f.file, indexes: f.indexes, tables: f.tables }])),
     live,
+    settled,
     warnings
   };
   writeFileSync(join(dir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-  console.table(Object.fromEntries(Object.entries(dumpAll).map(([t, d]) => [t, { dump: d.rows, live: live[t].rows, newest: d.maxKey ?? "" }])));
+  console.table(Object.fromEntries(Object.entries(dumpAll).map(([t, d]) => [t, { dump: d.rows, live: live[t].rows, counted: live[t].counted, newest: d.maxKey ?? "" }])));
   for (const w of warnings) console.log(`WARNING (updated in place, can move during a backup): ${w}`);
   if (problems.length) {
     for (const p of problems) console.error(`MISMATCH: ${p}`);
