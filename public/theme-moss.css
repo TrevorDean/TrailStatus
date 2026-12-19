@@ -252,7 +252,23 @@ h1 {
   border-color: var(--line);
   border-radius: 16px;
   box-shadow: var(--shadow);
-  overflow: hidden;
+  /* Clip sideways only. Between ~760 and ~1000px wide the rows are wider than
+     the table, and this keeps them from widening the page. Vertically it must
+     NOT clip: `overflow: hidden` here cut off the hover stats tip of the last
+     row or two, which hangs below its row (fixed 2026-12-19). `clip`, unlike
+     `hidden`, lets the two axes differ. */
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+/* So the corners are rounded on the first and last child instead. 15px = the
+   table's 16px less its 1px border. */
+.trail-table > :first-child {
+  border-radius: 15px 15px 0 0;
+}
+
+.trail-table > :last-child {
+  border-radius: 0 0 15px 15px;
 }
 
 .trail-heading {
