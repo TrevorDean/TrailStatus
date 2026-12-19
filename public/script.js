@@ -87,16 +87,17 @@ function saveFavorites() {
 }
 
 // --- Filter persistence -----------------------------------------------------
-// Region, status, difficulty and search all survive a reload, so a returning
-// rider keeps the area and grade they ride.
+// Region, status and difficulty survive a reload, so a returning rider keeps
+// the area and grade they ride. The search text deliberately does not (the
+// owner's call, 2026-12-18): a word typed last week would silently hide most
+// trails on the next visit. A `search` saved before then is ignored.
 const FILTERS_KEY = 'ntxmtb-filters';
 
 function saveFilters() {
   localStorage.setItem(FILTERS_KEY, JSON.stringify({
     regions: [...activeFilters],
     status: activeStatusFilter,
-    difficulty: activeDifficulty,
-    search: searchEl.value
+    difficulty: activeDifficulty
   }));
 }
 
@@ -127,8 +128,10 @@ function restoreFilters() {
     for (const r of saved.regions || []) if (regions.has(r) && r !== "all") activeFilters.add(r);
     if (statusFilterButtons.some((b) => b.dataset.statusFilter === saved.status)) activeStatusFilter = saved.status;
     if (difficultyButtons.some((b) => b.dataset.difficulty === saved.difficulty)) activeDifficulty = saved.difficulty;
-    if (typeof saved.search === "string") searchEl.value = saved.search;
   }
+  // Some browsers refill a form field on reload; start every visit with an
+  // empty search box.
+  searchEl.value = "";
   syncFilterControls();
 }
 
@@ -964,7 +967,6 @@ const searchClearEl = document.querySelector("#search-clear");
 
 searchEl.addEventListener("input", () => {
   searchClearEl.classList.toggle("hidden", searchEl.value === "");
-  saveFilters();
   renderCurrentView();
 });
 
@@ -972,7 +974,6 @@ searchClearEl.addEventListener("click", () => {
   searchEl.value = "";
   searchClearEl.classList.add("hidden");
   searchEl.focus();
-  saveFilters();
   renderCurrentView();
 });
 restoreFilters(); // before the first render, so it draws the saved selection

@@ -65,6 +65,8 @@ const rowsAll = d1.querySelectorAll(".trail-row").length;
 click(d1.querySelector('[data-difficulty="expert"]'), w1);
 click(d1.querySelector('[data-filter="Fort Worth"]'), w1);
 click(d1.querySelector('[data-status-filter="rideable"]'), w1);
+// Filtered by the buttons only; the search below must not carry over.
+const rowsFiltered = d1.querySelectorAll(".trail-row").length;
 d1.querySelector("#trail-search").value = "park";
 d1.querySelector("#trail-search").dispatchEvent(new w1.Event("input", { bubbles: true }));
 
@@ -73,17 +75,16 @@ console.log("\n  saved payload:", JSON.stringify(saved));
 check("regions persisted", saved.regions, ["Fort Worth"]);
 check("difficulty persisted", saved.difficulty, "expert");
 check("status persisted", saved.status, "rideable");
-check("search persisted", saved.search, "park");
-const rowsFiltered = d1.querySelectorAll(".trail-row").length;
+check("search NOT persisted (owner's call, 2026-12-18)", "search" in saved, false);
 
 console.log("\n=== load 2: simulate reload ===");
 const { d: d2 } = await boot();
 check("region restored as active", activeOf(d2, "filter"), ["Fort Worth"]);
 check("difficulty restored as active", activeOf(d2, "difficulty"), ["expert"]);
 check("status restored as active", activeOf(d2, "status-filter"), ["rideable"]);
-check("search box restored", d2.querySelector("#trail-search").value, "park");
-check("clear button visible for restored search", d2.querySelector("#search-clear").classList.contains("hidden"), false);
-check("row count matches the filtered list, not the full one", d2.querySelectorAll(".trail-row").length, rowsFiltered);
+check("search box starts empty", d2.querySelector("#trail-search").value, "");
+check("clear button hidden", d2.querySelector("#search-clear").classList.contains("hidden"), true);
+check("row count matches the button-filtered list, not the full one", d2.querySelectorAll(".trail-row").length, rowsFiltered);
 check("and is not the unfiltered count", d2.querySelectorAll(".trail-row").length !== rowsAll, true);
 
 console.log("\n=== no view is saved any more ===");
@@ -100,6 +101,12 @@ check("unknown status falls back to all", activeOf(d3, "status-filter"), ["all"]
 check("unknown difficulty falls back to all", activeOf(d3, "difficulty"), ["all"]);
 check("non-string search ignored", d3.querySelector("#trail-search").value, "");
 check("full list shown", d3.querySelectorAll(".trail-row").length, rowsAll);
+
+// A search saved before 2026-12-18 is ignored; the other filters still restore.
+store.set("ntxmtb-filters", JSON.stringify({ regions: [], status: "all", difficulty: "expert", search: "park" }));
+const { d: d5 } = await boot();
+check("an old saved search is not restored", d5.querySelector("#trail-search").value, "");
+check("its other filters still are", activeOf(d5, "difficulty"), ["expert"]);
 
 store.set("ntxmtb-filters", "{not valid json");
 const { d: d4 } = await boot();
