@@ -971,8 +971,10 @@ main {
     flex: 0 1 auto;
   }
 
+  /* cursor: default, not help: the help cursor's little "?" read as clutter
+     (owner's call, 2026-12-19). */
   .stats-btn {
-    cursor: help;
+    cursor: default;
     display: inline-flex;
     font-size: 0.85rem;
     min-height: 0;
