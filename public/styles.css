@@ -960,6 +960,32 @@ main {
   padding: 0;
 }
 
+/* Desktop: the same ⓘ, small and right after the name, as a hint that hovering
+   the name shows its stats (owner's call, 2026-12-19). It does nothing new on
+   click: focusing it shows the tip through the :focus-within rule above, which
+   also gives keyboard users a way in. The name stops taking the whole cell so
+   the ⓘ sits beside it rather than at the far edge; a long name still
+   ellipsizes, and the ⓘ never shrinks. Mobile keeps its own rules below. */
+@media (min-width: 761px) {
+  .trail-name-cell .trail-name {
+    flex: 0 1 auto;
+  }
+
+  .stats-btn {
+    cursor: help;
+    display: inline-flex;
+    font-size: 0.85rem;
+    min-height: 0;
+    min-width: 0;
+    opacity: 0.6;
+  }
+
+  .trail-name-cell:hover .stats-btn,
+  .stats-btn:focus-visible {
+    opacity: 1;
+  }
+}
+
 /* Favorites section heading: gold accent */
 .favorites-section h2 {
   color: #7a5f00;

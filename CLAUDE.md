@@ -580,8 +580,11 @@ tooltip** on the trail name (desktop), a **stats block in the map popup**, and t
 - Map markers use Leaflet's `bindTooltip`, *not* the native `title` attribute — browsers delay `title` tooltips about a second.
 
 **Touch devices have no hover**, so at ≤760px each row grows an **ⓘ button**
-(`.stats-btn`) that toggles the same panel in-flow; desktop is untouched. Three
-things about it that are easy to break:
+(`.stats-btn`) that toggles the same panel in-flow. On desktop the same button
+shows small and faded right after the name (since 2026-12-19, the owner's call),
+only as a hint that hovering shows stats; focusing it shows the tip through
+`:focus-within`, and the name is `flex: 0 1 auto` there so the ⓘ sits beside it.
+Three things about it that are easy to break:
 - The button is derived from `statsTipHtml()`'s return value, so a trailhead with no stats offers no toggle.
 - Open state lives in the `openStats` Set, **not** in the DOM: a favourite toggle calls `render()` and rebuilds every row, which would otherwise wipe it.
 - A favourited trail **renders twice** (Favorites block *and* its city section), so the handler updates every `.trail-row[data-key=…]`. This is also why there is no `aria-controls` — the id would be duplicated.
