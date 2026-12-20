@@ -486,10 +486,10 @@ main {
   padding: 4px 8px;
   pointer-events: none;
   position: absolute;
-  top: calc(100% + 4px);
+  bottom: calc(100% + 4px); /* opens UPWARD: below, the card edge and the open stats panel covered it (2026-12-20) */
   transition: opacity 0s;
   white-space: nowrap;
-  z-index: 10;
+  z-index: 40;
 }
 
 .updated-note:hover::after,
@@ -508,10 +508,10 @@ main {
   padding: 4px 8px;
   pointer-events: none;
   position: absolute;
-  top: calc(100% + 4px);
+  bottom: calc(100% + 4px); /* opens UPWARD: below, the card edge and the open stats panel covered it (2026-12-20) */
   transition: opacity 0s;
   white-space: nowrap;
-  z-index: 10;
+  z-index: 40;
 }
 
 .stale-date:hover::after,
@@ -1164,6 +1164,7 @@ main {
   .stale-date::after,
   .updated-note::after {
     max-width: 220px;
+    width: max-content; /* else it shrinks to the date's width, one word a line */
     white-space: normal;
   }
 
