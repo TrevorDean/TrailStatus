@@ -1,0 +1,38 @@
+# Layout tests in real Chromium and WebKit (ui-tests/, playwright.config.mjs).
+# Runs on every push that touches the page. It deploys nothing: deploys stay
+# manual (CLAUDE.md). On a failure the HTML report, with a trace of each failed
+# test, is attached to the run as the "playwright-report" artifact.
+name: UI layout tests
+
+on:
+  push:
+    paths:
+      - "public/**"
+      - "ui-tests/**"
+      - "playwright.config.mjs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/ui-tests.yml"
+  workflow_dispatch:
+
+jobs:
+  layout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright test
+        env:
+          CI: "true"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14

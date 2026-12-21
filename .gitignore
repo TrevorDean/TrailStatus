@@ -10,3 +10,7 @@ cron-worker/.wrangler/
 # Generated at runtime by the verify/ harnesses (a rewritten copy of script.js)
 verify/script-*.mjs
 verify/trails-override.js
+
+# Playwright layout tests (ui-tests/)
+test-results/
+playwright-report/

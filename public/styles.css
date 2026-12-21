@@ -1163,7 +1163,10 @@ main {
   /* Stale/note tooltips: tap to show; prevent right-edge overflow */
   .stale-date::after,
   .updated-note::after {
-    max-width: 220px;
+    /* The tooltip starts at the date, ~100px in, and the card clips sideways:
+       100vw - 150px keeps it inside the card on a 320px phone even with a
+       wider fallback font (caught by ui-tests, 2026-12-20). */
+    max-width: min(220px, calc(100vw - 150px));
     width: max-content; /* else it shrinks to the date's width, one word a line */
     white-space: normal;
   }

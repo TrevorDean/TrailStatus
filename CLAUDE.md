@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 North Texas MTB Trail Status — a single-page site showing open/closed status for 58 mountain bike trailheads, with a list view and a map view. The live site is **https://trailstatus.bike/** (www too), the Worker's custom domain since 2026-12-13 — registered on Cloudflare Registrar, declared as `routes` in `wrangler.toml`. The old https://ntx.trailstatus.workers.dev/ still serves the same Worker, but its **page** redirects to trailstatus.bike (`public/move-origin.js`, a blocking classic script in `<head>`). Favourites and filters live in `localStorage`, which is per-origin, so the redirect carries them in the URL fragment (never sent to the server) and the new address writes them back only where it has none of its own, then strips the fragment. `/api/*` still answers on the old address. `workers_dev = true` in `wrangler.toml` is load-bearing: declaring `routes` turns the workers.dev address off by default.
 
-This is a public repo. Project TODOs and drafts live in the gitignored `private/` directory (local machine only) — keep them and anything else non-public out of tracked files. Status data is scraped from Trailforks trail/region pages by regex-parsing their HTML (there is no Trailforks API in use). Everything runs on Cloudflare; there is no build step, no framework, no tests, and no linter — plain JS, HTML, and CSS.
+This is a public repo. Project TODOs and drafts live in the gitignored `private/` directory (local machine only) — keep them and anything else non-public out of tracked files. Status data is scraped from Trailforks trail/region pages by regex-parsing their HTML (there is no Trailforks API in use). Everything runs on Cloudflare; there is no build step, no framework, and no linter — plain JS, HTML, and CSS. Tests are the `verify/` harnesses and the Playwright layout tests in `ui-tests/`.
 
 ## Commands
 
@@ -20,6 +20,7 @@ node scripts/extract-trail-stats.js --local   # re-parse saved HTML in dump/ off
 npm run check:parking                        # verify hand-corrected parking hasn't been reverted (exit 1 on drift)
 node scripts/check-manual-parking.js --update # deliberately accept new hand-corrected values
 npm run verify                               # run the verify/ harnesses (see below)
+npm run test:ui                              # layout tests in real Chromium + WebKit (ui-tests/; see "Layout tests")
 npm run history -- --remote                  # read the status history archive (no UI by design)
 node scripts/backfill-weather.js --dry-run    # fetch 92 days of past weather and report — writes nothing
 node scripts/backfill-weather.js --days 20 --apply  # ...and load it into D1 (larger chunks are REFUSED — free-tier write limit)
@@ -653,9 +654,57 @@ module relative to `verify/` — so they must be run from the root):
 
 **What they cannot do:** `JSDOM` is constructed without `resources: "usable"`, so
 `styles.css` is never loaded — no computed styles, no media-query evaluation, no
-layout, no `:hover`. Anything visual still needs a real browser, and headless
-Chromium can't be installed here without sudo. `verify-grid.mjs` exists precisely
-because the grid footgun is invisible to the others.
+layout, no `:hover`. Anything visual needs a real browser — the layout tests
+below. `verify-grid.mjs` exists precisely because the grid footgun is invisible
+to the others.
+
+### Layout tests in real browsers (`ui-tests/`, Playwright)
+
+`npm run test:ui` runs `ui-tests/layout.spec.mjs` in **Chromium and WebKit**
+(every iPhone browser is WebKit, Brave included). Added 2026-12-20 after three
+layout bugs in a row reached the site, none visible to jsdom. They check two
+things:
+
+- **The page never scrolls sideways** at 375–1400 px; a failure names the
+  element sticking out.
+- **Every popup is fully visible**: the "No recent update" tooltip and the
+  all-weather note on every row, the desktop stats tip on every row, and the
+  tooltip with every mobile stats panel open. `elementFromPoint` at the popup's
+  centre and four corners must land on the popup itself, so a popup clipped by a
+  card or drawn under another element fails, as does one off the window's edge.
+
+Proved against the bugs that started them: the Dec 18 stylesheet fails 16 tests,
+Dec 19's fails the stats-panel test, and removing the table's `overflow-x: clip`
+fails 768 and 900 px. On first run they also found a new one — the tooltip ran
+off a 320 px phone — fixed the same day.
+
+`ui-tests/server.mjs` serves `public/` statically (no Worker, no Cloudflare);
+`ui-tests/fixtures.mjs` answers `/api/*` with fixed, worst-case data (every
+trail stale) under a frozen clock, and blocks map tiles. Four things in there
+are load-bearing — each one hid a real bug or made a flaky test:
+
+- **The "tight" variant**: no estimate lines and text at 125%, as a phone's
+  larger-text setting does. At desktop text sizes, with an estimate line under
+  the date, the old downward tooltip ended 1 px inside the card and the bug from
+  the owner's phone was invisible.
+- **Scroll the window, never `scrollIntoView()`**: it also scrolls a card with
+  `overflow: hidden` from the inside until the clipped popup fits. Focus with
+  `preventScroll`.
+- **Wait for `document.styleSheets`, not `load` and not `link.sheet`.** While any
+  head stylesheet is loading (Google Fonts' is slow), WebKit applies *none*, and
+  the unstyled map spills 3,000 px sideways. `load` itself sometimes hung WebKit
+  for the whole timeout.
+- A selector matching nothing is a failure, so a renamed class cannot turn a
+  test into a silent pass.
+
+**CI:** `.github/workflows/ui-tests.yml` runs them on every push touching
+`public/`, `ui-tests/` or the config — deploying nothing — with one retry
+(a pass on retry is reported as flaky) and the HTML report as an artifact on
+failure. **Locally** the browsers need system libraries once:
+`sudo npx playwright install-deps chromium webkit` (in WSL). Until then neither
+browser starts.
+
+Not yet covered: the map popups, and screenshot comparison.
 
 **They print; most do not fail.** Only `verify-filter-persist`,
 `verify-stats-toggle`, `verify-weather`, `verify-history`, `verify-forecast-cache`, `verify-weather-history`, `verify-rain-history`, `verify-drying-model`, `verify-predictions-ui`, `verify-backup`, `verify-default-view`, `verify-assets-binding`, `verify-grading` and `verify-dom` exit non-zero. The rest print `FAIL` or `MISMATCH REMAINS`

@@ -5,9 +5,11 @@
     "deploy": "wrangler deploy --env=\"\"",
     "check:parking": "node scripts/check-manual-parking.js",
     "verify": "for f in verify/verify-*.mjs; do echo \"--- $f\"; node \"$f\" || exit 1; done",
-    "history": "node scripts/history-report.js"
+    "history": "node scripts/history-report.js",
+    "test:ui": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "jsdom": "^30.0.1",
     "wrangler": "^4.111.0"
   },
