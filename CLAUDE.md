@@ -12,7 +12,7 @@ This is a public repo. Project TODOs and drafts live in the gitignored `private/
 
 ```bash
 npm run dev        # wrangler dev --port 8788  (local dev; site at localhost:8788, API at /api/status)
-npm run deploy     # wrangler deploy — deploy the live site (Worker "ntx")
+npm run deploy     # runs the layout tests (predeploy), then wrangler deploy — deploy the live site (Worker "ntx")
 npx wrangler deploy --env staging   # deploy to ntx-staging.trailstatus.workers.dev
 node scripts/update-trail-status.js # manually run the status scraper (needs CLOUDFLARE_API_TOKEN env var)
 curl -s https://trailstatus.bike/api/weather | head -c 300   # the forecast in KV (Worker cron writes it hourly)
@@ -701,8 +701,24 @@ are load-bearing — each one hid a real bug or made a flaky test:
 `public/`, `ui-tests/` or the config — deploying nothing — with one retry
 (a pass on retry is reported as flaky) and the HTML report as an artifact on
 failure. **Locally** the browsers need system libraries once:
-`sudo npx playwright install-deps chromium webkit` (in WSL). Until then neither
-browser starts.
+`sudo env "PATH=$PATH" npx playwright install-deps chromium webkit` (in WSL;
+plain `sudo` drops the Homebrew Node from PATH). Until then neither browser starts.
+
+**They gate production deploys** (2026-12-22, the owner's call): `npm run deploy`
+runs them first through the `predeploy` script and stops if any fail, adding about
+a minute. A staging deploy (`npx wrangler deploy --env staging`) does not run them,
+and neither does calling `npx wrangler deploy` directly — use `npm run deploy` for
+production.
+
+**When they fail before a deploy, Claude fixes and retries — at least 5 attempts**
+(the owner's rule, 2026-12-22). Read the failing test's message (it names the
+element and the width), fix the cause in the code, run `npm run test:ui` again,
+and repeat. Do not ask between attempts. Each attempt is a real fix: never make a
+test pass by weakening it, skipping it, loosening its selector or deleting it, and
+never deploy with `npx wrangler deploy` to get round the gate. A test that fails
+then passes with no change is flaky: fix the test's waiting, which counts as an
+attempt. If it still fails after 5 attempts, stop without deploying and report what
+was tried and what is still failing.
 
 Not yet covered: the map popups, and screenshot comparison.
 
