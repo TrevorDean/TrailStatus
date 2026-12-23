@@ -1006,21 +1006,35 @@ const alertsCountEl = document.getElementById('alerts-count');
 const alertsClearEl = document.getElementById('alerts-clear');
 const alertsStatusEl = document.getElementById('alerts-status');
 
+// The most trails one address may follow. Keep in step with
+// MAX_TRAILS_PER_SUBSCRIPTION in alerts.js, which refuses more (that file is not
+// served, so the number is restated here).
+const ALERT_MAX_TRAILS = 3;
+
+// Show the Alerts button on staging only, for review before launch. Production
+// keeps it hidden until the launch steps in private/ are done.
+if (location.hostname.includes("staging")) alertsBtn.hidden = false;
+
 // Grouped by the same sections the list view uses, so the picker reads in the
-// order someone already knows the trails in.
+// order someone already knows the trails in. Favourites seed it, but only the
+// first ALERT_MAX_TRAILS of them in page order.
 function alertsTrailsHtml() {
   const sections = [...SECTION_ORDER, ...new Set(trails.map((t) => t.city))]
     .filter((city, i, all) => all.indexOf(city) === i);
+  let seeded = 0;
   return sections
     .map((city) => {
       const inCity = trails.filter((t) => t.city === city);
       if (inCity.length === 0) return "";
       const rows = inCity
-        .map(
-          (trail) =>
+        .map((trail) => {
+          const seed = favoritedTrails.has(trail.key) && seeded < ALERT_MAX_TRAILS;
+          if (seed) seeded += 1;
+          return (
             `<label class="alerts-trail"><input type="checkbox" value="${trail.key}"` +
-            `${favoritedTrails.has(trail.key) ? " checked" : ""}> ${trail.name}</label>`
-        )
+            `${seed ? " checked" : ""}> ${trail.name}</label>`
+          );
+        })
         .join("");
       return `<div class="alerts-group"><h3>${SECTION_DISPLAY[city] || city}</h3>${rows}</div>`;
     })
@@ -1031,9 +1045,15 @@ function alertsChecked() {
   return [...alertsTrailsEl.querySelectorAll("input:checked")].map((el) => el.value);
 }
 
+// Also enforces the limit: at ALERT_MAX_TRAILS ticks, the other boxes are
+// disabled until one is unticked.
 function syncAlertsCount() {
   const n = alertsChecked().length;
-  alertsCountEl.textContent = `${n} trail${n === 1 ? "" : "s"} selected`;
+  alertsCountEl.textContent = `${n} of ${ALERT_MAX_TRAILS} trails selected`;
+  const full = n >= ALERT_MAX_TRAILS;
+  alertsTrailsEl.querySelectorAll("input[type=checkbox]").forEach((el) => {
+    el.disabled = full && !el.checked;
+  });
 }
 
 // Built on open rather than at load, so the checkboxes reflect whatever is
@@ -1076,6 +1096,11 @@ alertsFormEl.addEventListener('submit', async (e) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email: alertsEmailEl.value, trails: trailKeys })
     });
+    if (response.status === 409) {
+      alertsStatusEl.textContent = "Alerts are full for now while we try them out. Check back soon.";
+      alertsStatusEl.className = "alerts-status alerts-error";
+      return;
+    }
     if (!response.ok) throw new Error(`subscribe failed with ${response.status}`);
     // Deliberately not "you're subscribed" — nothing is subscribed until the
     // link is clicked, and saying otherwise is how people conclude the alerts

@@ -82,7 +82,7 @@ export default {
     ctx.waitUntil(
       recordStatusChanges(env)
         .then((result) =>
-          sendReopenAlerts(env, result?.events || []).catch((error) => {
+          sendReopenAlerts(env).catch((error) => {
             console.error(`reopen alerts failed: ${error.message}`);
           })
         )

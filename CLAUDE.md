@@ -382,6 +382,8 @@ Visitors give an email address, tick trails, and get one message when a chosen t
 
 **Scheduled reopenings are suppressed.** Big Cedar reopens on its steward's calendar twice a week; mailing people about that would teach them these alerts are noise. `scheduledOverlap()` is the test, and the caller reads the closure's start time from `status_events` to use it. When that lookup finds nothing (a closure older than the archive), the answer is "not explained" and the mail **goes out** — unexplained-therefore-send is the right bias.
 
+**Rollout limits and the send delay (2026-12-22, the owner's call).** The launch is a small beta: **3 trails per address** (`MAX_TRAILS_PER_SUBSCRIPTION`, restated as `ALERT_MAX_TRAILS` in `script.js`, whose picker disables the other boxes at 3 and seeds at most 3 favourites) and **50 addresses** (`MAX_SUBSCRIBERS`: confirmed ones plus pending ones whose link has not expired). A new address past 50 gets **409 `full`** and the panel says alerts are full; an address already on the list can still change its trails. That 409 does reveal whether an address is listed, but only while the list is full. Raise both constants in `alerts.js` as the rollout grows. **Mail waits `ALERT_DELAY_MIN` (3) minutes and goes only if the trail is still open**, because stewards sometimes flip a status by mistake and back: `sendReopenAlerts()` no longer mails the events the tick just recorded; it reads the last `ALERT_LOOKBACK_MIN` (60) minutes of `status_events` (by `idx_events_time`, empty on almost every tick) and `dueReopenings()` keeps, per trail, only the newest event, and only if it is a reopening at least 3 minutes old. With a 5-minute cron that is the first tick after the reopening was seen, 5 to 10 minutes later; a flip that Trailforks reverses between two scrapes is never seen at all. An expired pending address that signs up again now gets a fresh link and `created_at` (it used to be re-sent its expired link). Review the wording with `node scripts/preview-alert-emails.js` (add `--staging`). **The 🔔 button shows on staging only** (a hostname check in `script.js`); production keeps `hidden` until launch.
+
 **Secrets and config.** `RESEND_API_KEY` is a Wrangler secret, per environment (`npx wrangler secret put RESEND_API_KEY`, and again with `--env staging`); it is the project's first Worker secret. Without it the alert paths no-op rather than failing, so a deploy that forgets it is quiet rather than broken. `SITE_ORIGIN` and `ALERTS_FROM` are `[vars]` in `wrangler.toml` — the origin is configured, never inferred, because the cron send path has no request to derive one from and a staging run must never mail anyone a link into production. Sending needs a verified domain in Resend plus SPF/DKIM/DMARC records; that is dashboard-and-DNS work and it gates the first real send. **Deliverability is the risk most likely to bite**, and it fails silently — no bounce, no error, just nobody getting alerts.
 
 **Privacy.** The site stores an email address and a list of trail keys, nothing else. That is stated on the panel itself and in the Info modal, along with one-click unsubscribe and deletion by writing to `ntxtrailstatus@gmail.com`. Keep it that way: any new column here is personal data.
@@ -623,7 +625,7 @@ Note `--local` only ever sees the **first page** of a paginated listing, since o
 
 ## Verifying frontend changes
 
-There is no test framework, but `verify/` holds 23 harnesses; most boot the real
+There is no test framework, but `verify/` holds 24 harnesses; most boot the real
 `public/script.js` with Leaflet and `fetch` stubbed and assert on the DOM it
 produces. Run them all with **`npm run verify`**, or one at a time from the repo
 root (they resolve `public/…` relative to the cwd, and their generated temp
@@ -650,6 +652,7 @@ module relative to `verify/` — so they must be run from the root):
 | `verify-assets-binding.mjs` | **No jsdom, no network** — `wrangler.toml` binds `ASSETS` in both environments, which `worker.js`'s fallback `env.ASSETS.fetch()` needs: without it every missing file crashed the Worker (error 1101, a 500) rather than a 404, until 2026-12-15. **Exits non-zero on failure** |
 | `verify-grading.mjs` | **No jsdom, no D1** — the grading rules in `scripts/grading.js`, shared by `grade-predictions.js` and `accuracy-scoreboard.js`, on a made-up storm: warned in time, a miss, a false alarm, and which lead bucket a reopening estimate lands in. **Exits non-zero on failure** |
 | `verify-move-origin.mjs` | **No jsdom** — runs `public/move-origin.js` in `node:vm` with fake browser objects: the old address redirects carrying favourites and filters, the new one writes them back without overwriting its own, refuses malformed values (`script.js` does not guard its favourites parse), and staging and localhost never redirect. **Exits non-zero on failure** |
+| `verify-alerts-store.mjs` | **No jsdom, no network** — the alert handlers against a real SQLite built from `migrations/` (`node:sqlite` behind a D1-shaped wrapper): the 50-address cap, that a listed address can still edit, that an expired pending address frees its place and gets a fresh link, and the send delay (nothing before 3 minutes, nothing for a reopening shut again, no double send, the real reopening sent once it sticks). **Exits non-zero on failure** |
 | `verify-weather.mjs` | the Rain 8h column and the popup block: peak, 8 bars, one aria-label, and that a missing forecast, a 503, or an aged-out cache all keep the row's cell count. **Exits non-zero on failure** |
 
 **What they cannot do:** `JSDOM` is constructed without `resources: "usable"`, so
@@ -723,7 +726,7 @@ was tried and what is still failing.
 Not yet covered: the map popups, and screenshot comparison.
 
 **They print; most do not fail.** Only `verify-filter-persist`,
-`verify-stats-toggle`, `verify-weather`, `verify-history`, `verify-forecast-cache`, `verify-weather-history`, `verify-rain-history`, `verify-drying-model`, `verify-predictions-ui`, `verify-backup`, `verify-default-view`, `verify-assets-binding`, `verify-grading` and `verify-dom` exit non-zero. The rest print `FAIL` or `MISMATCH REMAINS`
+`verify-stats-toggle`, `verify-weather`, `verify-history`, `verify-forecast-cache`, `verify-weather-history`, `verify-rain-history`, `verify-drying-model`, `verify-predictions-ui`, `verify-backup`, `verify-default-view`, `verify-assets-binding`, `verify-grading`, `verify-alerts-store` and `verify-dom` exit non-zero. The rest print `FAIL` or `MISMATCH REMAINS`
 and still exit 0, so `npm run verify` cannot yet gate a commit — someone has to
 read the output. Worth fixing if these ever go into CI.
 

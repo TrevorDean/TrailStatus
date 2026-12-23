@@ -20,7 +20,9 @@ import {
   selectRecipients,
   validateSubscription,
   chunk,
-  MAX_TRAILS_PER_SUBSCRIPTION
+  dueReopenings,
+  MAX_TRAILS_PER_SUBSCRIPTION,
+  ALERT_DELAY_MIN
 } from "../alerts.js";
 
 let pass = 0;
@@ -183,6 +185,43 @@ console.log("\n=== batching for Resend's 100-per-call limit ===");
 check("250 splits 100/100/50", chunk(Array(250).fill("x"), 100).map((c) => c.length), [100, 100, 50]);
 check("an exact multiple does not leave an empty tail", chunk(Array(200).fill("x"), 100).length, 2);
 check("empty input", chunk([], 100), []);
+
+console.log("\n=== the rollout limits ===");
+check("3 trails a person", MAX_TRAILS_PER_SUBSCRIPTION, 3);
+check("3 trails is allowed", validateSubscription({ email: "a@b.com", trails: ["big-cedar", "erwin-park", "northshore"] }).ok, true);
+check("a 4th is refused", validateSubscription({ email: "a@b.com", trails: ["big-cedar", "erwin-park", "northshore", "marion-sansom"] }).error, "too many trails");
+
+console.log("\n=== the delay: only reopenings that stuck ===");
+const T = Date.parse("2026-12-22T18:00:00.000Z");
+const at = (minAgo) => new Date(T - minAgo * 60 * 1000).toISOString();
+const ev = (key, prev, status, minAgo) => ({ trail_key: key, prev_status: prev, status, observed_at: at(minAgo) });
+const keys = (list) => list.map((e) => e.trail_key).sort();
+const now = new Date(T);
+check("the delay is 3 minutes", ALERT_DELAY_MIN, 3);
+check("a reopening 5 min ago is due", keys(dueReopenings([ev("erwin-park", "Closed", "Open", 5)], now)), ["erwin-park"]);
+check("one 2 min ago waits", dueReopenings([ev("erwin-park", "Closed", "Open", 2)], now), []);
+check("exactly 3 min ago is due", keys(dueReopenings([ev("erwin-park", "Closed", "Open", 3)], now)), ["erwin-park"]);
+check("reopened then shut again: nothing", dueReopenings([
+  ev("erwin-park", "Closed", "Open", 10),
+  ev("erwin-park", "Open", "Closed", 5)
+], now), []);
+check("shut, reopened, shut, reopened: one mail, the latest", dueReopenings([
+  ev("erwin-park", "Closed", "Open", 40),
+  ev("erwin-park", "Open", "Closed", 30),
+  ev("erwin-park", "Closed", "Open", 10)
+], now).map((e) => e.observed_at), [at(10)]);
+check("order of rows does not matter", dueReopenings([
+  ev("erwin-park", "Open", "Closed", 5),
+  ev("erwin-park", "Closed", "Open", 10)
+], now), []);
+check("a first sighting is not a reopening", dueReopenings([ev("erwin-park", null, "Open", 10)], now), []);
+check("open to open is not a reopening", dueReopenings([ev("erwin-park", "Open", "Ideal", 10)], now), []);
+check("trails are judged separately", keys(dueReopenings([
+  ev("erwin-park", "Closed", "Open", 10),
+  ev("big-cedar", "Closed", "Open", 10),
+  ev("big-cedar", "Open", "Closed", 4)
+], now)), ["erwin-park"]);
+check("no events, nothing due", dueReopenings([], now), []);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -5,14 +5,16 @@
 // testable without a database, and only the plumbing needs one.
 
 import {
+  ALERT_LOOKBACK_MIN,
   CONFIRM_TTL_H,
   MAX_SEND_ATTEMPTS,
   MAX_SIGNUPS_PER_DAY,
+  MAX_SUBSCRIBERS,
   RESEND_BATCH_SIZE,
   SEND_STALE_H,
   SIGNUP_COOLDOWN_MIN,
   chunk,
-  isReopening,
+  dueReopenings,
   isScheduledReopening,
   newToken,
   selectRecipients,
@@ -84,7 +86,7 @@ async function resendSend(env, messages, fetchImpl = fetch) {
   return response.json();
 }
 
-function confirmMessage(env, request, email, token, trailNames) {
+export function confirmMessage(env, request, email, token, trailNames) {
   const origin = siteOrigin(env, request);
   const link = `${origin}/api/alerts/confirm?token=${token}`;
   return {
@@ -100,7 +102,7 @@ function confirmMessage(env, request, email, token, trailNames) {
   };
 }
 
-function alertMessage(env, send, origin) {
+export function alertMessage(env, send, origin) {
   const manageLink = `${origin}/api/alerts/manage?token=${send.manage_token}`;
   const where = send.city ? ` (${send.city})` : "";
   return {
@@ -124,17 +126,32 @@ function alertMessage(env, send, origin) {
 /**
  * The send path, run from scheduled() AFTER the archive batch has committed.
  *
+ * It does not mail the transitions this tick just recorded. It reads the last
+ * ALERT_LOOKBACK_MIN minutes of status_events and mails the reopenings that
+ * dueReopenings() says have stayed open for ALERT_DELAY_MIN — so a status flipped
+ * by mistake and flipped back is never announced. The read is by the observed_at
+ * index and is empty on almost every tick.
+ *
  * Claim-then-send: a row in alert_sends is inserted as 'pending' before the mail
  * goes out, so a cron retry, a status that flaps, or two overlapping invocations
  * all collapse onto one email. CLAUDE.md blames the permanent holes in
  * scrape_runs on a fire-and-forget writer; the cost of that mistake is higher
  * here, because the failure lands in a stranger's inbox instead of a query.
  */
-export async function sendReopenAlerts(env, events, now = new Date(), fetchImpl = fetch) {
+export async function sendReopenAlerts(env, now = new Date(), fetchImpl = fetch) {
   if (!env.TRAIL_HISTORY || !env.RESEND_API_KEY) return { skipped: "missing binding" };
 
   const db = env.TRAIL_HISTORY;
-  const candidates = (events || []).filter(isReopening);
+  const since = new Date(now.getTime() - ALERT_LOOKBACK_MIN * 60 * 1000).toISOString();
+  const { results: recent } = await db
+    .prepare(
+      `SELECT trail_key, prev_status, status, observed_at
+         FROM status_events
+        WHERE observed_at >= ?`
+    )
+    .bind(since)
+    .all();
+  const candidates = dueReopenings(recent || [], now);
   if (candidates.length === 0) return { reopenings: 0, sent: 0 };
 
   // Drop the reopenings the calendar already explains. Reading the closure time
@@ -359,10 +376,31 @@ export async function handleSubscribe(request, env) {
   }
 
   const { results: existingRows } = await db
-    .prepare("SELECT email, confirmed_at, confirm_token, manage_token, last_signup_at FROM alert_subscribers WHERE email = ?")
+    .prepare("SELECT email, confirmed_at, confirm_token, manage_token, created_at, last_signup_at FROM alert_subscribers WHERE email = ?")
     .bind(valid.email)
     .all();
   const existing = existingRows?.[0];
+
+  // The rollout cap. Only a NEW address can be turned away; someone already on
+  // the list can still change their trails. This does tell a caller whether an
+  // address is on the list, but only while the list is full, and it is a small
+  // beta — "full" has to be said, or a turned-away visitor waits for a mail that
+  // never comes.
+  //
+  // A pending address whose link has expired is not on the list any more: it
+  // takes a place again, and gets a fresh link and a fresh created_at (before
+  // 2026-12-22 it was re-sent its old, already-expired link).
+  const pendingSince = new Date(now.getTime() - CONFIRM_TTL_H * 3600 * 1000).toISOString();
+  const expiredPending = Boolean(existing && !existing.confirmed_at && existing.created_at < pendingSince);
+  if (!existing || expiredPending) {
+    const { results: listRows } = await db
+      .prepare("SELECT COUNT(*) AS n FROM alert_subscribers WHERE confirmed_at IS NOT NULL OR created_at >= ?")
+      .bind(pendingSince)
+      .all();
+    if ((listRows?.[0]?.n || 0) >= MAX_SUBSCRIBERS) {
+      return new Response(JSON.stringify({ error: "full" }), { status: 409, headers: JSON_HEADERS });
+    }
+  }
 
   // The anti-bombing guard. Repeat submissions still update the trail list, so a
   // genuine person editing their choices is not blocked; what is rate limited is
@@ -371,18 +409,24 @@ export async function handleSubscribe(request, env) {
     !existing ||
     Date.parse(existing.last_signup_at || 0) < now.getTime() - SIGNUP_COOLDOWN_MIN * 60 * 1000;
 
-  const confirmToken = existing?.confirmed_at ? null : existing?.confirm_token || newToken();
+  const confirmToken = existing?.confirmed_at
+    ? null
+    : (!expiredPending && existing?.confirm_token) || newToken();
   const manageToken = existing?.manage_token || newToken();
   const stamp = now.toISOString();
 
   const statements = [
-    db
-      .prepare(
-        `INSERT INTO alert_subscribers (email, confirm_token, manage_token, confirmed_at, created_at, last_signup_at)
-         VALUES (?, ?, ?, NULL, ?, ?)
-         ON CONFLICT(email) DO UPDATE SET last_signup_at = excluded.last_signup_at`
-      )
-      .bind(valid.email, confirmToken, manageToken, stamp, stamp),
+    expiredPending
+      ? db
+          .prepare("UPDATE alert_subscribers SET confirm_token = ?, created_at = ?, last_signup_at = ? WHERE email = ?")
+          .bind(confirmToken, stamp, stamp, valid.email)
+      : db
+          .prepare(
+            `INSERT INTO alert_subscribers (email, confirm_token, manage_token, confirmed_at, created_at, last_signup_at)
+             VALUES (?, ?, ?, NULL, ?, ?)
+             ON CONFLICT(email) DO UPDATE SET last_signup_at = excluded.last_signup_at`
+          )
+          .bind(valid.email, confirmToken, manageToken, stamp, stamp),
     db.prepare("DELETE FROM alert_subscriptions WHERE email = ?").bind(valid.email),
     ...valid.trails.map((key) =>
       db.prepare("INSERT OR IGNORE INTO alert_subscriptions (email, trail_key) VALUES (?, ?)").bind(valid.email, key)

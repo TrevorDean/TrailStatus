@@ -17,9 +17,29 @@ import { TRAILS } from "./public/trails.js";
 
 const TRAIL_BY_KEY = new Map(TRAILS.map((t) => [t.key, t]));
 
-// A subscription is not a newsletter — nobody follows 58 trails, and a request
-// that claims to is either a mistake or someone probing the endpoint.
-export const MAX_TRAILS_PER_SUBSCRIPTION = 20;
+// Rollout limits (the owner's call, 2026-12-22): the launch is a small beta, so
+// at most 3 trails a person and 50 people in all. Raise them here when it grows.
+//
+// A subscription is not a newsletter — nobody needs to follow 58 trails, and 3
+// keeps a stormy week to a handful of mails per person.
+export const MAX_TRAILS_PER_SUBSCRIPTION = 3;
+
+// How many addresses may be on the list: confirmed ones, plus pending ones whose
+// confirmation link has not yet expired (an expired one can never confirm, so it
+// stops holding a place). A new address past this gets "full"; an address already
+// on the list can still change its trails.
+export const MAX_SUBSCRIBERS = 50;
+
+// Wait this long after a trail reopens before mailing anyone, and send only if it
+// is still open then: a steward sometimes flips a status by mistake and back.
+// The cron runs every 5 minutes, so in practice the mail goes out on the first
+// tick at least this long after the reopening was SEEN — 5 to 10 minutes after.
+export const ALERT_DELAY_MIN = 3;
+
+// How far back each tick looks for reopenings still waiting to be mailed. Longer
+// than the delay so a missed tick or two still sends; alert_sends makes every
+// look after the first a no-op.
+export const ALERT_LOOKBACK_MIN = 60;
 
 // How long a confirmation link stays good. Long enough for someone who signed up
 // on a phone and opens mail on a laptop that evening; short enough that a stale
@@ -62,6 +82,28 @@ export const RESEND_BATCH_SIZE = 100;
 export function isReopening(event) {
   if (!event || event.prev_status === null || event.prev_status === undefined) return false;
   return isClosedStatus(event.prev_status) && isRideableStatus(event.status);
+}
+
+/**
+ * Which recent reopenings are due to be mailed now?
+ *
+ * `events` are status_events rows from the last ALERT_LOOKBACK_MIN minutes, in
+ * any order. Per trail only the NEWEST event counts, and it is due only if it is
+ * a reopening at least ALERT_DELAY_MIN minutes old. So a trail that reopened and
+ * shut again inside the window sends nothing (its newest event is the closure),
+ * and one that reopened two minutes ago waits for the next tick. A trail that
+ * closed and reopened twice in the window gets one mail, for the latest reopening.
+ */
+export function dueReopenings(events, now = new Date(), delayMin = ALERT_DELAY_MIN) {
+  const newest = new Map();
+  for (const event of events || []) {
+    const prior = newest.get(event.trail_key);
+    if (!prior || event.observed_at > prior.observed_at) newest.set(event.trail_key, event);
+  }
+  const cutoff = now.getTime() - delayMin * 60 * 1000;
+  return [...newest.values()].filter(
+    (event) => isReopening(event) && Date.parse(event.observed_at) <= cutoff
+  );
 }
 
 /**

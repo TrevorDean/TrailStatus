@@ -25,10 +25,11 @@ window.L = {
 // Every call the page makes is recorded, so the subscribe POST can be inspected
 // without a server.
 const posted = [];
+let subscribeStatus = 202; // set to 409 below to play a full list
 window.fetch = async (url, options) => {
   if (String(url).includes("/api/alerts/subscribe")) {
     posted.push({ url: String(url), options });
-    return { ok: true, json: async () => ({ ok: true }) };
+    return { ok: subscribeStatus < 300, status: subscribeStatus, json: async () => ({ ok: subscribeStatus < 300 }) };
   }
   return { ok: true, json: async () => ({ updatedAt: new Date().toISOString(), statuses: {} }) };
 };
@@ -90,20 +91,26 @@ check("every trail sits inside a section", [...trailsEl.querySelectorAll(".alert
 console.log("\n=== favourites seed the picker ===");
 check("the two favourites are pre-ticked", boxes.filter((b) => b.checked).map((b) => b.value).sort(), ["big-cedar", "erwin-park"]);
 check("and nothing else is", boxes.filter((b) => b.checked).length, 2);
-check("the count agrees", countEl.textContent, "2 trails selected");
+check("the count agrees", countEl.textContent, "2 of 3 trails selected");
+check("below the limit nothing is disabled", boxes.filter((b) => b.disabled).length, 0);
 
-console.log("\n=== the count tracks the boxes ===");
+console.log("\n=== the count tracks the boxes, and 3 is the limit ===");
 const third = boxes.find((b) => !b.checked);
 third.checked = true;
 third.dispatchEvent(new window.Event("change", { bubbles: true }));
-check("ticking a third updates it", countEl.textContent, "3 trails selected");
+check("ticking a third updates it", countEl.textContent, "3 of 3 trails selected");
+check("at 3, every unticked box is disabled", boxes.filter((b) => b.disabled).length, TRAILS.length - 3);
+check("and no ticked one is", boxes.filter((b) => b.checked && b.disabled).length, 0);
+third.checked = false;
+third.dispatchEvent(new window.Event("change", { bubbles: true }));
+check("unticking one frees the rest", boxes.filter((b) => b.disabled).length, 0);
 click(d.querySelector("#alerts-clear"));
 check("Clear unticks everything", trailsEl.querySelectorAll("input:checked").length, 0);
-check("and says so in the singular-aware wording", countEl.textContent, "0 trails selected");
+check("and the count says 0", countEl.textContent, "0 of 3 trails selected");
 const one = boxes[0];
 one.checked = true;
 one.dispatchEvent(new window.Event("change", { bubbles: true }));
-check("one trail reads as singular", countEl.textContent, "1 trail selected");
+check("one trail", countEl.textContent, "1 of 3 trails selected");
 
 console.log("\n=== submitting with nothing picked does not post ===");
 click(d.querySelector("#alerts-clear"));
@@ -143,6 +150,24 @@ check("it asks them to check their email", /confirmation link/i.test(statusEl.te
 check("it does not claim they are subscribed", /you.re subscribed|you are subscribed/i.test(statusEl.textContent), false);
 check("styled as success", statusEl.className.includes("alerts-ok"), true);
 check("the form is cleared so a reload cannot double-submit", emailEl.value, "");
+
+console.log("\n=== a full list says so ===");
+subscribeStatus = 409;
+const again = boxes.find((b) => b.value === "big-cedar");
+again.checked = true;
+again.dispatchEvent(new window.Event("change", { bubbles: true }));
+emailEl.value = "late@example.com";
+form.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+await new Promise((r) => setTimeout(r, 50));
+check("it was posted", posted.length, 2);
+check("the panel says alerts are full", /full/i.test(statusEl.textContent), true);
+check("not that a link is on its way", /confirmation link/i.test(statusEl.textContent), false);
+check("styled as an error", statusEl.className.includes("alerts-error"), true);
+check("the button works again", d.querySelector("#alerts-submit").disabled, false);
+subscribeStatus = 202;
+
+console.log("\n=== the button stays hidden outside staging ===");
+check("hidden on localhost", btn.hidden, true);
 
 console.log("\n=== the privacy notice is on the panel itself ===");
 const privacy = d.querySelector(".alerts-privacy")?.textContent || "";
