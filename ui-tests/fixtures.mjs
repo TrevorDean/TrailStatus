@@ -80,5 +80,8 @@ export async function loadPage(page, { width, height = 900, predictions = true, 
     () => document.styleSheets.length >= document.querySelectorAll('link[rel="stylesheet"]').length,
     null, { timeout: 15000 });
   if (textScale !== 1) await page.addStyleTag({ content: `html { font-size: ${textScale * 100}% !important; }` });
+  // Show the alerts button, as staging does and as launch will, so the header is
+  // tested with it ("Trail Alerts" is the widest of the header buttons).
+  await page.evaluate(() => { document.getElementById("alerts-btn").hidden = false; });
   await page.evaluate(() => Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 5000))]));
 }

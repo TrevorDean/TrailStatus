@@ -368,7 +368,7 @@ required for a full restore (BACKUPS.md).
 
 ## Email alerts (the only personal data here)
 
-Visitors give an email address, tick trails, and get one message when a chosen trail flips from closed to rideable. `alerts.js` holds the decisions (pure, no D1, no network), `alerts-store.js` the D1 writes, the Resend call and the four HTTP handlers, and `public/index.html` + `public/script.js` the panel behind the header's **🔔 Alerts** button.
+Visitors give an email address, tick trails, and get one message when a chosen trail flips from closed to rideable. `alerts.js` holds the decisions (pure, no D1, no network), `alerts-store.js` the D1 writes, the Resend call and the four HTTP handlers, and `public/index.html` + `public/script.js` the panel behind the header's **🔔 Trail Alerts** button.
 
 **The detection half already existed, and was not rebuilt.** `recordStatusChanges()` computes exactly these transitions every 5 minutes; it used to return only a count. It now returns `events` too, and `scheduled()` chains `sendReopenAlerts()` onto it — **after** the archive batch commits, and inside its own `.catch()`. The archive is the load-bearing half: a transition lost to a mail failure is gone forever, while a mail lost to a D1 failure is retried next tick. Recomputing the diff in the send path would have been a second definition of what a transition is.
 
