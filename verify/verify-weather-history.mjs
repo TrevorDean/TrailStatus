@@ -204,9 +204,16 @@ console.log("\n=== non-weather closures ===");
   check("Mineola carries the concert closure", !!mineola.knownNonWeatherClosures?.length, true);
   check("a closure on the recorded day is matched",
     /Concert/.test(knownNonWeather(mineola, ts("2026-09-04T15:01:00Z")) || ""), true);
+  // The concert closed 7pm Sep 4 local, which is Sep 5 in UTC (the day compared).
+  check("the real concert closure (observed Sep 5 UTC) is matched",
+    /Concert/.test(knownNonWeather(mineola, ts("2026-09-05T00:01:14Z")) || ""), true);
+  // Its window ends Sep 5, so Mineola's Oct 2 rain closure counts as weather again.
+  check("a closure AFTER the recorded window is not matched",
+    knownNonWeather(mineola, ts("2026-10-02T17:00:34Z")), null);
   // to: null means "still going" — an open-ended closure must keep matching.
+  const openEnded = { knownNonWeatherClosures: [{ from: "2026-09-04", to: null, reason: "Trail work" }] };
   check("an open-ended closure still matches later",
-    /Concert/.test(knownNonWeather(mineola, ts("2026-09-06T12:00:00Z")) || ""), true);
+    knownNonWeather(openEnded, ts("2026-11-06T12:00:00Z")), "Trail work");
   check("a closure BEFORE the recorded window is not matched",
     knownNonWeather(mineola, ts("2026-08-30T12:00:00Z")), null);
   check("a trail with no record returns null", knownNonWeather(plain, ts("2026-09-04T15:01:00Z")), null);
