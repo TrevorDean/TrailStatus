@@ -868,18 +868,33 @@ main {
 }
 
 /* An access condition (accessNote in trails.js), on its own line under the
-   name. Only a cell that has one wraps, so every other row keeps its layout. */
+   name. A cell that has one becomes a two-row grid (star | name | ⓘ, then the
+   note across), so the name still shrinks with an ellipsis instead of
+   wrapping onto a line of its own. Every other row keeps its flex layout. */
 .trail-name-cell:has(.access-note) {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, max-content) auto;
+  justify-content: start;
   row-gap: 0;
+}
+.trail-name-cell:has(.access-note) .trail-name {
+  min-width: 0;
+}
+/* Desktop shortens long names with an ellipsis; phones wrap them (the phone
+   block below gives the name a track that cannot grow past the cell). */
+@media (min-width: 761px) {
+  .trail-name-cell:has(.access-note) .trail-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 .access-note {
   color: var(--muted);
-  flex-basis: 100%;
   font-size: 0.78rem;
+  grid-column: 1 / -1;
   line-height: 1.3;
   min-width: 0;
-  order: 10;
   overflow: hidden;
   padding-left: calc(1.1rem + 6px);
   text-decoration: underline dotted;
@@ -1064,6 +1079,12 @@ main {
     color: var(--accent);
     text-decoration: underline;
     white-space: normal;
+  }
+
+  /* A row with an access note: the name track must not outgrow the cell,
+     or the name cannot wrap. */
+  .trail-name-cell:has(.access-note) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
   .stats-btn {

@@ -570,10 +570,19 @@ function renderRow(trail) {
   `;
 }
 
+// Shorter display names for orgs whose Trailforks name would stack over
+// several lines in the narrow Trail Org column. The full name stays in title.
+const LTA_SHORT = {
+  "MTM Youth Ranch & Bike Park": "MTM Youth Ranch",
+};
+
 function renderLTA(lta) {
   const url = LTA_LINKS[lta];
-  if (url) return `<a href="${url}" target="_blank" rel="noopener">${lta}</a>`;
-  return lta;
+  const short = LTA_SHORT[lta];
+  const text = short || lta;
+  const title = short ? ` title="${lta}"` : "";
+  if (url) return `<a href="${url}"${title} target="_blank" rel="noopener">${text}</a>`;
+  return short ? `<span${title}>${text}</span>` : lta;
 }
 
 // A trail whose access has a condition (a pass, a waiver) carries
