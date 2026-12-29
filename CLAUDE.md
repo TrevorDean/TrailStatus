@@ -558,7 +558,7 @@ manual `difficulty` override.** Expect the displayed band to disagree with
 `trails.js`, which the sweep never regenerates, so they survive a re-scrape;
 `trail-stats.js` is regenerated and must never hold them.
 
-Current spread: **21 Beginner / 28 Intermediate / 9 Expert**.
+Current spread: **20 Beginner / 31 Intermediate / 9 Expert**.
 
 **The bands and the Avg Difficulty filter's options must stay in step** — a band
 with no matching option is unreachable, and an option with no band is permanently

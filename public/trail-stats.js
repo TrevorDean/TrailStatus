@@ -38,6 +38,14 @@ export const TRAIL_STATS = {
     "totalClimbFt": 278,
     "ftPerMile": 56
   },
+  "possum-kingdom-lake": {
+    "trailCount": 16,
+    "ratedCount": 16,
+    "avgDifficulty": 1.8,
+    "totalMiles": 13.8,
+    "totalClimbFt": 1307,
+    "ftPerMile": 94
+  },
   "the-pit": {
     "trailCount": 1,
     "ratedCount": 1,
@@ -67,8 +75,8 @@ export const TRAIL_STATS = {
     "ratedCount": 8,
     "avgDifficulty": 1.4,
     "totalMiles": 19.9,
-    "totalClimbFt": 1242,
-    "ftPerMile": 62
+    "totalClimbFt": 1147,
+    "ftPerMile": 57
   },
   "marion-sansom": {
     "trailCount": 25,
@@ -103,12 +111,12 @@ export const TRAIL_STATS = {
     "ftPerMile": 82
   },
   "faulkner-park": {
-    "trailCount": 15,
-    "ratedCount": 15,
+    "trailCount": 16,
+    "ratedCount": 16,
     "avgDifficulty": 2.1,
-    "totalMiles": 9.7,
+    "totalMiles": 10.2,
     "totalClimbFt": 403,
-    "ftPerMile": 42
+    "ftPerMile": 40
   },
   "tyler-state-park": {
     "trailCount": 6,
@@ -151,18 +159,18 @@ export const TRAIL_STATS = {
     "ftPerMile": 105
   },
   "bonham-state-park": {
-    "trailCount": 5,
-    "ratedCount": 5,
+    "trailCount": 6,
+    "ratedCount": 6,
     "avgDifficulty": 2,
-    "totalMiles": 6.4,
-    "totalClimbFt": 298,
-    "ftPerMile": 47
+    "totalMiles": 6.3,
+    "totalClimbFt": 346,
+    "ftPerMile": 55
   },
   "boulder-park": {
     "trailCount": 7,
     "ratedCount": 7,
     "avgDifficulty": 2,
-    "totalMiles": 10.4,
+    "totalMiles": 10.5,
     "totalClimbFt": 898,
     "ftPerMile": 86
   },
@@ -199,12 +207,12 @@ export const TRAIL_STATS = {
     "ftPerMile": 81
   },
   "cross-timbers": {
-    "trailCount": 21,
-    "ratedCount": 21,
+    "trailCount": 22,
+    "ratedCount": 22,
     "avgDifficulty": 2.6,
-    "totalMiles": 28.2,
-    "totalClimbFt": 3336,
-    "ftPerMile": 118
+    "totalMiles": 29.4,
+    "totalClimbFt": 3431,
+    "ftPerMile": 117
   },
   "dinosaur-valley-state-park": {
     "trailCount": 12,
@@ -213,6 +221,14 @@ export const TRAIL_STATS = {
     "totalMiles": 12.5,
     "totalClimbFt": 1186,
     "ftPerMile": 95
+  },
+  "mtm-youth-ranch": {
+    "trailCount": 30,
+    "ratedCount": 30,
+    "avgDifficulty": 1.6,
+    "totalMiles": 2.9,
+    "totalClimbFt": 65,
+    "ftPerMile": 23
   },
   "eisenhower-state-park": {
     "trailCount": 2,
@@ -231,12 +247,12 @@ export const TRAIL_STATS = {
     "ftPerMile": 55
   },
   "frisco-northwest-community-park": {
-    "trailCount": 5,
-    "ratedCount": 5,
-    "avgDifficulty": 1.4,
-    "totalMiles": 9.1,
-    "totalClimbFt": 575,
-    "ftPerMile": 63
+    "trailCount": 22,
+    "ratedCount": 22,
+    "avgDifficulty": 1.8,
+    "totalMiles": 16.7,
+    "totalClimbFt": 758,
+    "ftPerMile": 45
   },
   "goat-island-preserve": {
     "trailCount": 12,
@@ -305,18 +321,18 @@ export const TRAIL_STATS = {
   "mineola-nature-preserve": {
     "trailCount": 14,
     "ratedCount": 14,
-    "avgDifficulty": 1.2,
-    "totalMiles": 6.7,
-    "totalClimbFt": 423,
-    "ftPerMile": 63
+    "avgDifficulty": 1,
+    "totalMiles": 7,
+    "totalClimbFt": 425,
+    "ftPerMile": 60
   },
   "northshore": {
-    "trailCount": 7,
-    "ratedCount": 7,
-    "avgDifficulty": 2,
-    "totalMiles": 19.7,
-    "totalClimbFt": 1486,
-    "ftPerMile": 75
+    "trailCount": 8,
+    "ratedCount": 8,
+    "avgDifficulty": 1.9,
+    "totalMiles": 19.8,
+    "totalClimbFt": 1514,
+    "ftPerMile": 76
   },
   "preserve-at-maxwell-creek": {
     "trailCount": 18,
@@ -362,8 +378,8 @@ export const TRAIL_STATS = {
     "trailCount": 6,
     "ratedCount": 6,
     "avgDifficulty": 1.7,
-    "totalMiles": 8,
-    "totalClimbFt": 572,
+    "totalMiles": 8.1,
+    "totalClimbFt": 577,
     "ftPerMile": 71
   },
   "jeff-laquey": {
