@@ -14,6 +14,13 @@
     "parkingPlusCode": null
   },
   {
+    "key": "possum-kingdom-lake",
+    "parkingSource": "manual",
+    "parkingLat": 32.887188,
+    "parkingLng": -98.452688,
+    "parkingPlusCode": "8643VGPW+VW"
+  },
+  {
     "key": "the-pit",
     "parkingSource": "manual",
     "parkingLat": 32.6960324,
