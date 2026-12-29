@@ -425,7 +425,7 @@ Eight optional fields are **hand-maintained and never regenerated** by a sweep, 
 | field | when to use it | count |
 | --- | --- | --- |
 | `difficulty` | Override the computed band when Trailforks' ratings are wrong. `"Beginner" \| "Intermediate" \| "Expert"`. | 12 |
-| `statsUrl` | When the trail-listing page isn't `url + "/trails/"` — e.g. a single-trail entry that still has a region listing. `trinity-track` (Willow Park) and `western-heritage-park`. | 2 |
+| `statsUrl` | When the trail-listing page isn't `url + "/trails/"` — e.g. a single-trail entry that still has a region listing. `trinity-track` (Willow Park) and `western-heritage-park`. Also a region Trailforks has renamed: the old address still serves the status, but its `/trails/` redirects to the overview page and the sweep parses 0 trails (`frisco-northwest-community-park`, `knob-hills`, `northshore`, found 2026-12-28). | 5 |
 | `parkingSource` | `"manual"` — the parking coords are **not reproducible from a scrape**, either because Trailforks' pin is wrong or because it serves no pin at all. A sweep must never overwrite these. | 11 |
 | `parking` | An array of lots, for a trailhead with more than one. Replaces `parkingLat`/`parkingLng`; implies `parkingSource: "manual"`. `northshore`. | 1 |
 | `parkingPlusCode` | An Open Location Code used as the directions destination when Google misroutes the raw coordinate. `cedar-hill-state-park`; `northshore`'s MADD Shelter carries the per-lot `plusCode` equivalent; `mtm-youth-ranch` (the owner's plus code). | 3 |
