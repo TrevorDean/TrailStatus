@@ -40,6 +40,7 @@ const LTA_LINKS = {
   "DORBA": "https://dorba.org/",
   "Dallas Off Road Bicycle Association": "https://dorba.org/",
   "FWMBA": "https://fwmba.org/",
+  "MTM Youth Ranch & Bike Park": "https://mtmyouth.org/bike-park/",
   "WMBC": "https://www.wmbctx.com/",
   "WBC": "https://www.wacobicycleclub.com/",
   "ETXTA": "https://www.trailforks.com/directory/10525/",
@@ -553,7 +554,7 @@ function renderRow(trail) {
 
   return `
     <article class="trail-row${isOpen ? " stats-open" : ""}" data-key="${trail.key}" data-city="${trail.city}" role="row">
-      <div class="trail-name-cell">${favBtn}<a class="trail-name" href="${trail.url}" title="${sourceText}" target="_blank" rel="noopener">${trail.name}</a>${statsBtn}</div>
+      <div class="trail-name-cell">${favBtn}<a class="trail-name" href="${trail.url}" title="${sourceText}" target="_blank" rel="noopener">${trail.name}</a>${statsBtn}${accessNoteHtml(trail)}</div>
       <span class="status-pill ${statusClass}">${status}</span>
       ${rainCell(trail)}
       <span class="status-updated">${trail.updatedNote ? `<span class="updated-note" tabindex="0" data-tooltip="${trail.updatedNote}">${updated}</span>` : updated}${predictionLine(trail)}</span>
@@ -573,6 +574,16 @@ function renderLTA(lta) {
   const url = LTA_LINKS[lta];
   if (url) return `<a href="${url}" target="_blank" rel="noopener">${lta}</a>`;
   return lta;
+}
+
+// A trail whose access has a condition (a pass, a waiver) carries
+// `accessNote: { text, title, url }` in trails.js. Shown as a small link under
+// the name in the list, and as an Access row in the map popup. It sits inside
+// the name cell so the list grid keeps its cell count (see CLAUDE.md).
+function accessNoteHtml(trail) {
+  const note = trail.accessNote;
+  if (!note) return "";
+  return `<a class="access-note" href="${note.url}" title="${note.title || note.text}" target="_blank" rel="noopener">${note.text}</a>`;
 }
 
 // `staleNote: false` drops the "No recent update" tooltip — for a trail whose
@@ -801,6 +812,7 @@ function mapPopupHtml(trail) {
       ${predictionPopupHtml(trail)}
       <div class="map-popup-meta"><strong>City:</strong> ${city}</div>
       <div class="map-popup-meta"><strong>Trail org:</strong> ${lta}</div>
+      ${trail.accessNote ? `<div class="map-popup-meta"><strong>Access:</strong> ${accessNoteHtml(trail)}</div>` : ""}
       ${statsPopupHtml(trail)}
       ${rainPopupHtml(trail)}
       <div class="map-popup-links">

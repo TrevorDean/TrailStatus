@@ -129,6 +129,11 @@
     "drainageClass": "Well drained",
     "hydGroup": "B"
   },
+  "mtm-youth-ranch": {
+    "soilSeries": "Eckrant",
+    "drainageClass": "Well drained",
+    "hydGroup": "D"
+  },
   "eisenhower-state-park": {
     "soilSeries": "Sanger",
     "drainageClass": "Well drained",

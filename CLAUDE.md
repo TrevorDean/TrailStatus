@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-North Texas MTB Trail Status — a single-page site showing open/closed status for 58 mountain bike trailheads, with a list view and a map view. The live site is **https://trailstatus.bike/** (www too), the Worker's custom domain since 2026-12-13 — registered on Cloudflare Registrar, declared as `routes` in `wrangler.toml`. The old https://ntx.trailstatus.workers.dev/ still serves the same Worker, but its **page** redirects to trailstatus.bike (`public/move-origin.js`, a blocking classic script in `<head>`). Favourites and filters live in `localStorage`, which is per-origin, so the redirect carries them in the URL fragment (never sent to the server) and the new address writes them back only where it has none of its own, then strips the fragment. `/api/*` still answers on the old address. `workers_dev = true` in `wrangler.toml` is load-bearing: declaring `routes` turns the workers.dev address off by default.
+North Texas MTB Trail Status — a single-page site showing open/closed status for 59 mountain bike trailheads, with a list view and a map view. The live site is **https://trailstatus.bike/** (www too), the Worker's custom domain since 2026-12-13 — registered on Cloudflare Registrar, declared as `routes` in `wrangler.toml`. The old https://ntx.trailstatus.workers.dev/ still serves the same Worker, but its **page** redirects to trailstatus.bike (`public/move-origin.js`, a blocking classic script in `<head>`). Favourites and filters live in `localStorage`, which is per-origin, so the redirect carries them in the URL fragment (never sent to the server) and the new address writes them back only where it has none of its own, then strips the fragment. `/api/*` still answers on the old address. `workers_dev = true` in `wrangler.toml` is load-bearing: declaring `routes` turns the workers.dev address off by default.
 
 This is a public repo. Project TODOs and drafts live in the gitignored `private/` directory (local machine only) — keep them and anything else non-public out of tracked files. Status data is scraped from Trailforks trail/region pages by regex-parsing their HTML (there is no Trailforks API in use). Everything runs on Cloudflare; there is no build step, no framework, and no linter — plain JS, HTML, and CSS. Tests are the `verify/` harnesses and the Playwright layout tests in `ui-tests/`.
 
@@ -420,17 +420,18 @@ Scraping originally ran as a scheduled Cloudflare Worker (`cron-worker/`), but w
 
 **Adding or changing a trail is one entry in `public/trails.js`.** Add the org to `LTA_LINKS` in `public/script.js` too if it is a new one. The `batch: 1 | 2` field decides which staggered cron job scrapes it; `type: "region" | "trail"` selects the parse strategy. `key` is the join key against KV.
 
-Seven optional fields are **hand-maintained and never regenerated** by a sweep, so they are easy to overlook:
+Eight optional fields are **hand-maintained and never regenerated** by a sweep, so they are easy to overlook:
 
 | field | when to use it | count |
 | --- | --- | --- |
 | `difficulty` | Override the computed band when Trailforks' ratings are wrong. `"Beginner" \| "Intermediate" \| "Expert"`. | 12 |
 | `statsUrl` | When the trail-listing page isn't `url + "/trails/"` — e.g. a single-trail entry that still has a region listing. `trinity-track` (Willow Park) and `western-heritage-park`. | 2 |
-| `parkingSource` | `"manual"` — the parking coords are **not reproducible from a scrape**, either because Trailforks' pin is wrong or because it serves no pin at all. A sweep must never overwrite these. | 10 |
+| `parkingSource` | `"manual"` — the parking coords are **not reproducible from a scrape**, either because Trailforks' pin is wrong or because it serves no pin at all. A sweep must never overwrite these. | 11 |
 | `parking` | An array of lots, for a trailhead with more than one. Replaces `parkingLat`/`parkingLng`; implies `parkingSource: "manual"`. `northshore`. | 1 |
-| `parkingPlusCode` | An Open Location Code used as the directions destination when Google misroutes the raw coordinate. `cedar-hill-state-park`; `northshore`'s MADD Shelter carries the per-lot `plusCode` equivalent. | 2 |
+| `parkingPlusCode` | An Open Location Code used as the directions destination when Google misroutes the raw coordinate. `cedar-hill-state-park`; `northshore`'s MADD Shelter carries the per-lot `plusCode` equivalent; `mtm-youth-ranch` (the owner's plus code). | 3 |
 | `allWeather` | `true` on a trail that does not close for rain by design; the predictor never warns it will close. `oak-cliff-nature-preserve`. | 1 |
 | `dryingMult` | Hand-set drying speed, multiplied into `trailRate()` on top of the fitted rate — the owner's local knowledge for a trail the fit cannot learn (no posted closures, so no reopenings). `red-kane-park` at 2 (2026-12-15), which shortens its "Likely muddy" note. Faster drying also crosses the close line less often, so a refit could drop such a trail from `neverCloses`. | 1 |
+| `accessNote` | `{ text, title, url }` — a condition on getting in (a pass, a waiver), shown by `accessNoteHtml()` in `script.js` as a small link under the name in the list (inside the name cell, so no new grid cell) and an Access row in the map popup. `mtm-youth-ranch`: adults need a pass (2026-12-28). | 1 |
 
 Counts are current as of the last edit — `npm run check:parking` reports the
 `parkingSource` figure, and the others are a one-line filter over `TRAILS`.
@@ -602,9 +603,9 @@ Three things about it that are easy to break:
 
 Because GitHub only registers `workflow_dispatch` from the **default branch**, such tooling has to land on `main` before it can be dispatched at all; a feature branch is not enough.
 
-**`extract-parking.js` scrapes only the trailheads without `parkingSource: "manual"`** (48 of 58 today) and reports the rest under `skipped`. Anything that came back pin-less despite having stored coordinates is held in `blanked`. Splice the `results` array only — it is safe to paste wholesale — then run `npm run check:parking`. See "do not overwrite these" above.
+**`extract-parking.js` scrapes only the trailheads without `parkingSource: "manual"`** (48 of 59 today) and reports the rest under `skipped`. Anything that came back pin-less despite having stored coordinates is held in `blanked`. Splice the `results` array only — it is safe to paste wholesale — then run `npm run check:parking`. See "do not overwrite these" above.
 
-**10 of 58 are flagged**, for two different reasons. Three were corrected by hand against a wrong Trailforks pin (`marion-sansom` 8.12 km out, `cedar-hill-state-park` 846 m out, plus `northshore`'s three lots). The other seven are entries Trailforks serves **no pin for at all** — verified in run `32409476860` — so a sweep would blank them: the three skill parks (`erwin-park-skill-park`, `creekside-park-skillpark`, `katie-jackson-park-skillpark`) inherit their parent region's lot and never had their own pin, and `trinity-track`, `western-heritage-park`, `the-pit` and `the-woods-at-dunlop-park` have lost theirs upstream.
+**11 of 59 are flagged**, for three different reasons. Three were corrected by hand against a wrong Trailforks pin (`marion-sansom` 8.12 km out, `cedar-hill-state-park` 846 m out, plus `northshore`'s three lots). The other seven are entries Trailforks serves **no pin for at all** — verified in run `32409476860` — so a sweep would blank them: the three skill parks (`erwin-park-skill-park`, `creekside-park-skillpark`, `katie-jackson-park-skillpark`) inherit their parent region's lot and never had their own pin, and `trinity-track`, `western-heritage-park`, `the-pit` and `the-woods-at-dunlop-park` have lost theirs upstream. The eleventh, `mtm-youth-ranch` (added 2026-12-28), was set from the owner's plus code before any sweep ran: Trailforks cannot be read from outside a runner, and the owner's lot is the one riders are told to use (end of Milton Ct).
 
 `extract-trail-stats.js` modes:
 

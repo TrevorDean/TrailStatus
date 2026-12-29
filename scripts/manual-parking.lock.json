@@ -49,6 +49,13 @@
     "parkingPlusCode": null
   },
   {
+    "key": "mtm-youth-ranch",
+    "parkingSource": "manual",
+    "parkingLat": 32.389688,
+    "parkingLng": -97.774938,
+    "parkingPlusCode": "864496QG+V2"
+  },
+  {
     "key": "erwin-park-skill-park",
     "parkingSource": "manual",
     "parkingLat": 33.252407,
