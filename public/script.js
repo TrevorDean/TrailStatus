@@ -41,6 +41,7 @@ const LTA_LINKS = {
   "Dallas Off Road Bicycle Association": "https://dorba.org/",
   "FWMBA": "https://fwmba.org/",
   "MTM Youth Ranch & Bike Park": "https://mtmyouth.org/bike-park/",
+  "Brazos River Authority": "https://brazos.org/About-Us/Reservoirs/Possum-Kingdom-Lake/Amenities/Hike-Bike-Trails",
   "WMBC": "https://www.wmbctx.com/",
   "WBC": "https://www.wacobicycleclub.com/",
   "ETXTA": "https://www.trailforks.com/directory/10525/",

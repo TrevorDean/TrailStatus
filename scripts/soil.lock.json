@@ -19,6 +19,11 @@
     "drainageClass": "Well drained",
     "hydGroup": "A"
   },
+  "possum-kingdom-lake": {
+    "soilSeries": "Eufaula",
+    "drainageClass": "Somewhat excessively drained",
+    "hydGroup": "A"
+  },
   "the-pit": {
     "soilSeries": "Denton",
     "drainageClass": "Well drained",
