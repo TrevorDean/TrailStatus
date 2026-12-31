@@ -7,10 +7,13 @@
     <!-- First, and blocking on purpose: moves old-address visitors to
          trailstatus.bike with their favourites before anything draws. -->
     <script src="/move-origin.js"></script>
-    <!-- The mountain badge (2026-12-15). SVG for browsers that take it, a 32px
-         PNG for those that don't, and a square 180px one for iOS home screens,
-         which round the corners themselves. The old bike icon is kept at
-         assets/favicon-bike.png, outside the served files. -->
+    <!-- The mountain badge (2026-12-15): SVG for browsers that take it, a 32px
+         PNG for those that don't. iOS home screens get a square 180px scene of
+         the header's hills and trail on lime (2026-12-31, source
+         assets/apple-touch-icon.svg); iOS rounds the corners itself. The
+         -precomposed copy is for older Safari, which asks for that name. The
+         old bike icon is kept at assets/favicon-bike.png, outside the served
+         files. -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
     <link rel="apple-touch-icon" href="/apple-touch-icon.png">
